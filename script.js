@@ -99,6 +99,7 @@
 
   const memoryStore = new Map();
   let sliderInputs = new Map();
+  let deferredInstallPrompt = null;
 
   /* ---------- 基础工具 ---------- */
   const $ = (selector, root) => (root || document).querySelector(selector);
@@ -2635,6 +2636,79 @@
     renderSchedule();
   }
 
+  /* ---------- PWA / 手机安装 ---------- */
+  function isStandaloneMode() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (window.chrome && window.chrome.webview) return;
+
+    const secureContext = window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+
+    if (!secureContext) return;
+
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {
+        // PWA support is optional; the website works normally without it.
+      });
+    });
+  }
+
+  function setupPwaInstall() {
+    const installButton = $('#installPwa');
+    if (!installButton) return;
+
+    const isWebView = Boolean(window.chrome && window.chrome.webview);
+    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+    if (isWebView || isStandaloneMode()) {
+      installButton.hidden = true;
+      return;
+    }
+
+    if (isMobile) {
+      installButton.hidden = false;
+    }
+
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      installButton.hidden = false;
+    });
+
+    installButton.addEventListener('click', async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const result = await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+
+        if (result && result.outcome === 'accepted') {
+          installButton.hidden = true;
+          showToast('已开始安装，桌面会出现课余拾光图标。', 'success');
+        } else {
+          showToast('已取消安装，可以随时再试。', 'info');
+        }
+        return;
+      }
+
+      if (isIos) {
+        showToast('Safari：点底部「分享」→「添加到主屏幕」。', 'info');
+      } else {
+        showToast('打开浏览器菜单，选择「安装应用」或「添加到主屏幕」。', 'info');
+      }
+    });
+
+    window.addEventListener('appinstalled', () => {
+      installButton.hidden = true;
+      showToast('安装完成，可以从主屏幕像 App 一样打开。', 'success');
+    });
+  }
+
   /* ---------- Toast 与动效 ---------- */
   function hideToast() {
     const toast = $('#toast');
@@ -2881,6 +2955,8 @@
     syncThemeUI();
     syncStorageUI();
     setupHeaderScroll();
+    setupPwaInstall();
+    registerServiceWorker();
     initNavigation();
 
     window.setInterval(() => {
