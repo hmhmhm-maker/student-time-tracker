@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="课余拾光——大学生课余时间规划与打卡系统。用数据看见时间去向，用打卡记录每日成长。">
+  <meta name="description" content="课余拾光 2.0——大学生课余时间规划、专注与成长打卡系统。看见时间去向，养成专注习惯，记录每日成长。">
   <meta name="theme-color" content="#eef7ff">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%234C7DF7'/%3E%3Ccircle cx='32' cy='33' r='16' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M32 23v10l7 4' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <title>课余拾光 · 大学生课余时间规划与打卡系统</title>
+  <title>课余拾光 2.0 · 大学生时间规划与成长系统</title>
 
   <script>
     // 在样式加载前恢复主题，避免深色模式出现白屏闪烁。
@@ -23,7 +23,8 @@
 
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="style.css">
-  <!-- ECharts：CDN 优先；若网络较慢或答辩现场断网，自动启用本地离线副本 -->
+
+  <!-- ECharts：CDN 优先；网络较慢或断网时自动启用本地副本 -->
   <script>
     (function () {
       var fallbackStarted = false;
@@ -65,7 +66,7 @@
 
   <header class="site-header">
     <div class="header-inner container">
-      <a class="brand" href="#overview" aria-label="课余拾光，返回顶部">
+      <button class="brand" type="button" data-view-target="today" aria-label="回到今日概览">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 36 36" fill="none">
             <defs>
@@ -81,15 +82,16 @@
           </svg>
         </span>
         <span class="brand-copy">
-          <strong>课余拾光</strong>
-          <small>STUDENT TIME TRACKER</small>
+          <strong>课余拾光 <em>2.0</em></strong>
+          <small>CAMPUS TIME &amp; GROWTH OS</small>
         </span>
-      </a>
+      </button>
 
-      <nav class="top-nav" aria-label="页面导览">
-        <a class="nav-link is-active" href="#overview" data-section="overview">今日概览</a>
-        <a class="nav-link" href="#plan" data-section="plan">时间规划</a>
-        <a class="nav-link" href="#records" data-section="records">打卡足迹</a>
+      <nav class="top-nav" aria-label="主要页面">
+        <button class="nav-link is-active" type="button" data-view="today" aria-current="page">今日</button>
+        <button class="nav-link" type="button" data-view="plan">时间规划</button>
+        <button class="nav-link" type="button" data-view="focus">专注空间</button>
+        <button class="nav-link" type="button" data-view="insights">数据洞察</button>
       </nav>
 
       <div class="header-actions">
@@ -111,308 +113,678 @@
   </header>
 
   <main id="main">
-    <!-- Hero -->
-    <section class="hero container" id="overview" aria-labelledby="heroTitle">
-      <div class="hero-copy">
-        <div class="eyebrow">
-          <span class="eyebrow-pulse" aria-hidden="true"></span>
-          AI 课程设计 · 纯前端轻应用
+    <!-- ============================================================
+         今日概览
+         ============================================================ -->
+    <section class="view is-active" id="view-today" data-view-panel="today" aria-labelledby="viewTodayTitle">
+      <div class="hero container">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="eyebrow-pulse" aria-hidden="true"></span>
+            AI 课程设计 · 时间规划与成长打卡
+          </div>
+          <h1 id="viewTodayTitle">把今天，<br><span class="title-accent">过成喜欢的样子。</span></h1>
+          <p class="hero-lead">
+            用一个清晰的计划、一段完整的专注、一条真诚的打卡，<br>
+            把普通的一天，慢慢变成你想要的大学四年。
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn--primary" type="button" data-view-target="focus">
+              开始一段专注
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4 10h11M11 5.5 15.5 10 11 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button class="btn btn--ghost" type="button" data-view-target="plan">规划今天</button>
+          </div>
+          <ul class="hero-assurances" aria-label="产品特点">
+            <li>
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.8 16 5v4.4c0 3.5-2.4 6.3-6 7.8-3.6-1.5-6-4.3-6-7.8V5l6-2.2Z" stroke="currentColor" stroke-width="1.5"/><path d="m7.4 9.8 1.7 1.7 3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              数据仅存本地
+            </li>
+            <li>
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M11.4 2.7 4.8 11h4.5l-.7 6.3L15.2 9h-4.5l.7-6.3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              即开即用
+            </li>
+            <li>
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 15.5v-4M8 15.5V8m4.5 7.5v-5.7M17 15.5V4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              数据驱动成长
+            </li>
+          </ul>
         </div>
-        <h1 id="heroTitle">把课余时间，<br><span class="title-accent">花在值得的地方。</span></h1>
-        <p class="hero-lead">
-          看见时间的去向，安排想做的事。<br>
-          再用一条条「今日成就」，把大学生活慢慢攒成喜欢的样子。
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn--primary" href="#plan">
-            开始规划
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M4 10h11M11 5.5 15.5 10 11 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <aside class="hero-card" aria-labelledby="todaySnapshotTitle">
+          <div class="hero-card__glow" aria-hidden="true"></div>
+          <div class="hero-card__header">
+            <div>
+              <span class="mini-label">TODAY SNAPSHOT</span>
+              <h2 id="todaySnapshotTitle">下午好，继续稳稳向前</h2>
+            </div>
+            <time class="date-pill" id="todayLabel" datetime="">12月10日 · 周四</time>
+          </div>
+
+          <div class="snapshot-stats">
+            <div class="snapshot-stat">
+              <strong id="todayCheckins">0</strong>
+              <span>今日打卡</span>
+            </div>
+            <div class="snapshot-divider" aria-hidden="true"></div>
+            <div class="snapshot-stat">
+              <strong id="streakCount">0</strong>
+              <span>连续天数</span>
+            </div>
+            <div class="snapshot-divider" aria-hidden="true"></div>
+            <div class="snapshot-stat">
+              <strong id="focusTodayMinutes">0</strong>
+              <span>专注分钟</span>
+            </div>
+          </div>
+
+          <div class="day-progress">
+            <div class="day-ring">
+              <svg viewBox="0 0 96 96" aria-hidden="true">
+                <defs>
+                  <linearGradient id="dayRingGradient" x1="10" y1="10" x2="86" y2="86" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#FFB36B"/>
+                    <stop offset=".45" stop-color="#4C7DF7"/>
+                    <stop offset="1" stop-color="#32C7A0"/>
+                  </linearGradient>
+                </defs>
+                <circle class="day-ring__track" cx="48" cy="48" r="39"></circle>
+                <circle class="day-ring__value" id="dayRingProgress" cx="48" cy="48" r="39"></circle>
+              </svg>
+              <div class="day-ring__label">
+                <strong><span id="todayProgressValue">0</span><small>%</small></strong>
+                <span>今日节奏</span>
+              </div>
+            </div>
+            <div class="day-progress__copy">
+              <strong id="todayProgressTitle">今天刚刚开始</strong>
+              <p id="todayProgressCaption">完成一件要事，给今天一个漂亮的起点。</p>
+              <span class="day-progress__meta" id="heroPlanNote">计划已就位，就差今天的第一件小事了。</span>
+            </div>
+          </div>
+
+          <blockquote class="daily-quote">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9.4 6.2C6.6 7.5 5 9.8 5 12.8c0 2.5 1.4 4.2 3.5 4.2 1.8 0 3.1-1.3 3.1-3 0-1.7-1.1-2.8-2.7-2.8-.3 0-.7.1-.9.1.3-1.7 1.5-3 3.1-3.8L9.4 6.2Zm8.1 0c-2.8 1.3-4.4 3.6-4.4 6.6 0 2.5 1.4 4.2 3.5 4.2 1.8 0 3.1-1.3 3.1-3 0-1.7-1.1-2.8-2.7-2.8-.3 0-.7.1-.9.1.3-1.7 1.5-3 3.1-3.8l-1.7-1.3Z" fill="currentColor" opacity=".55"/>
             </svg>
-          </a>
-          <a class="btn btn--ghost" href="#checkin">去写今日成就</a>
-        </div>
-        <ul class="hero-assurances" aria-label="产品特点">
-          <li>
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.8 16 5v4.4c0 3.5-2.4 6.3-6 7.8-3.6-1.5-6-4.3-6-7.8V5l6-2.2Z" stroke="currentColor" stroke-width="1.5"/><path d="m7.4 9.8 1.7 1.7 3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            数据仅存本地
-          </li>
-          <li>
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M11.4 2.7 4.8 11h4.5l-.7 6.3L15.2 9h-4.5l.7-6.3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-            无需登录
-          </li>
-          <li>
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="5.5" y="2.5" width="9" height="15" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8.5 14.8h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            手机也能用
-          </li>
-        </ul>
+            <p id="dailyQuote">时间不是挤出来的，是选出来的。</p>
+          </blockquote>
+        </aside>
       </div>
 
-      <aside class="hero-card" aria-labelledby="todaySnapshotTitle">
-        <div class="hero-card__glow" aria-hidden="true"></div>
-        <div class="hero-card__header">
-          <div>
-            <span class="mini-label">TODAY SNAPSHOT</span>
-            <h2 id="todaySnapshotTitle">今天，也要好好生活</h2>
-          </div>
-          <time class="date-pill" id="todayLabel" datetime="">12月10日 · 周四</time>
-        </div>
+      <div class="container today-content">
+        <div class="today-grid">
+          <div class="today-primary">
+            <article class="card tasks-card" aria-labelledby="tasksTitle">
+              <div class="card-heading">
+                <div>
+                  <span class="kicker">TODAY'S PRIORITIES</span>
+                  <h3 id="tasksTitle">今日要事</h3>
+                  <p>先完成最重要的那一件，再谈其他。</p>
+                </div>
+                <span class="count-pill" id="taskCount">0 / 0</span>
+              </div>
 
-        <div class="snapshot-stats">
-          <div class="snapshot-stat">
-            <strong id="todayCheckins">0</strong>
-            <span>今日打卡</span>
-          </div>
-          <div class="snapshot-divider" aria-hidden="true"></div>
-          <div class="snapshot-stat">
-            <strong id="streakCount">0</strong>
-            <span>连续天数</span>
-          </div>
-          <div class="snapshot-divider" aria-hidden="true"></div>
-          <div class="snapshot-stat">
-            <strong id="totalCheckins">0</strong>
-            <span>累计记录</span>
-          </div>
-        </div>
+              <div class="task-progress">
+                <div class="progress-track" role="progressbar" aria-label="今日任务完成度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="taskProgress">
+                  <span class="progress-fill" id="taskProgressBar"></span>
+                </div>
+                <div class="task-progress__meta">
+                  <span id="taskProgressText">还没有安排任务</span>
+                  <strong id="taskPercent">0%</strong>
+                </div>
+              </div>
 
-        <div class="plan-progress">
-          <div class="plan-progress__top">
-            <span>今日课余规划</span>
-            <strong id="plannedHours">8 小时</strong>
-          </div>
-          <div class="progress-track" role="progressbar" aria-label="今日已规划课余时间" aria-valuemin="0" aria-valuemax="12" aria-valuenow="8" id="planProgress">
-            <span class="progress-fill" id="planProgressFill"></span>
-          </div>
-          <p class="plan-progress__note" id="heroPlanNote">计划已就位，就差今天的第一件小事了。</p>
-        </div>
+              <form id="taskForm" class="task-form" novalidate>
+                <label class="sr-only" for="taskInput">添加今日要事</label>
+                <input type="text" id="taskInput" maxlength="60" autocomplete="off" placeholder="添加一件今天想完成的事…">
+                <button type="submit" class="btn btn--primary">加入</button>
+              </form>
 
-        <blockquote class="daily-quote">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M9.4 6.2C6.6 7.5 5 9.8 5 12.8c0 2.5 1.4 4.2 3.5 4.2 1.8 0 3.1-1.3 3.1-3 0-1.7-1.1-2.8-2.7-2.8-.3 0-.7.1-.9.1.3-1.7 1.5-3 3.1-3.8L9.4 6.2Zm8.1 0c-2.8 1.3-4.4 3.6-4.4 6.6 0 2.5 1.4 4.2 3.5 4.2 1.8 0 3.1-1.3 3.1-3 0-1.7-1.1-2.8-2.7-2.8-.3 0-.7.1-.9.1.3-1.7 1.5-3 3.1-3.8l-1.7-1.3Z" fill="currentColor" opacity=".55"/>
-          </svg>
-          <p id="dailyQuote">时间不是挤出来的，是选出来的。</p>
-        </blockquote>
-      </aside>
+              <ul class="task-list" id="taskList" aria-label="今日任务列表"></ul>
+
+              <div class="task-empty" id="taskEmpty" hidden>
+                <span aria-hidden="true">✦</span>
+                <p>把脑子里的第一件事写下来，<br>它就有了被完成的可能。</p>
+              </div>
+
+              <div class="task-footer">
+                <span>最多 6 件 · 数据自动保存</span>
+                <button type="button" class="text-button" id="clearDoneTasks">清空已完成</button>
+              </div>
+            </article>
+
+            <article class="card checkin-card" id="checkin" aria-labelledby="checkinTitle">
+              <div class="checkin-card__header">
+                <div>
+                  <span class="kicker">DAILY CHECK-IN</span>
+                  <h3 id="checkinTitle">今天，最有意义的一件事</h3>
+                </div>
+                <time class="date-pill date-pill--small" id="checkinDate" datetime="">12月10日</time>
+              </div>
+              <p class="checkin-lead">不必惊天动地，一件小事就值得被记住。</p>
+
+              <div class="mood-row">
+                <span class="mood-label">此刻心情</span>
+                <div class="mood-picker" id="moodPicker" role="group" aria-label="选择此刻心情">
+                  <button type="button" class="mood-option" data-mood="happy" aria-pressed="false"><span>😄</span>开心</button>
+                  <button type="button" class="mood-option is-active" data-mood="calm" aria-pressed="true"><span>🙂</span>充实</button>
+                  <button type="button" class="mood-option" data-mood="tired" aria-pressed="false"><span>😮‍💨</span>疲惫</button>
+                  <button type="button" class="mood-option" data-mood="fired" aria-pressed="false"><span>🔥</span>燃起来</button>
+                </div>
+              </div>
+
+              <form id="checkinForm" novalidate>
+                <label class="sr-only" for="checkinInput">输入今天最有意义的一件事</label>
+                <div class="input-shell">
+                  <input
+                    type="text"
+                    id="checkinInput"
+                    name="checkin"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="比如：背了 50 个英语单词"
+                    aria-describedby="charCounter"
+                  >
+                  <span class="char-counter" id="charCounter"><span id="charCount">0</span>/80</span>
+                </div>
+                <button type="submit" class="btn btn--primary btn--block" id="checkinSubmit">
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4.2 10.4 8 14l7.8-8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  收进今日成就
+                </button>
+              </form>
+
+              <div class="quick-fill">
+                <span>没灵感？试试</span>
+                <div class="quick-chips">
+                  <button type="button" class="quick-chip" data-fill="背了 50 个英语单词">背50个单词</button>
+                  <button type="button" class="quick-chip" data-fill="晚饭后去操场跑了两公里">跑了两公里</button>
+                  <button type="button" class="quick-chip" data-fill="吃了三碗大白饭，今天也很有能量">吃了三碗大白饭</button>
+                </div>
+              </div>
+
+              <div class="checkin-meta">
+                <span class="streak-chip">
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M10.5 2.8c.2 2.6-1.2 3.5-2.4 4.9-1 1.2-1.8 2.4-1.8 4.1a4.6 4.6 0 0 0 9.2 0c0-2-1-3.7-2.2-5.1-.2 1-.8 1.7-1.5 2.1.2-2.4-.3-4.5-1.3-6Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  连续打卡 <strong id="checkinStreak">0</strong> 天
+                </span>
+                <span id="todayCheckinHint">今天还没有打卡</span>
+              </div>
+            </article>
+          </div>
+
+          <aside class="today-side">
+            <article class="card focus-teaser">
+              <div class="teaser-top">
+                <span class="kicker">DEEP WORK</span>
+                <span class="live-indicator"><span></span>FOCUS</span>
+              </div>
+              <div class="teaser-icon" aria-hidden="true">
+                <svg viewBox="0 0 40 40" fill="none">
+                  <circle cx="20" cy="21" r="12" stroke="currentColor" stroke-width="2"/>
+                  <path d="M20 14v7l4.5 2.7M16 5h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <h3>给重要的事，<br>25 分钟。</h3>
+              <p>关掉通知，只做一件事。一个番茄钟，足以让今天向前一点。</p>
+              <div class="teaser-stats">
+                <div><strong id="focusTeaserMinutes">0</strong><span>今日专注 / 分钟</span></div>
+                <div><strong id="focusTeaserSessions">0</strong><span>完成番茄</span></div>
+              </div>
+              <button type="button" class="btn btn--primary btn--block" data-view-target="focus">
+                进入专注空间
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </article>
+
+            <article class="card recent-card" aria-labelledby="recentTitle">
+              <div class="card-heading">
+                <div>
+                  <span class="kicker">RECENT LITTLE WINS</span>
+                  <h3 id="recentTitle">最近足迹</h3>
+                </div>
+                <button type="button" class="text-button" data-view-target="insights">查看全部</button>
+              </div>
+              <div class="recent-list" id="recentRecordList"></div>
+              <div class="recent-empty" id="recentEmpty" hidden>
+                <span aria-hidden="true">✦</span>
+                <p>第一条值得纪念的小事，<br>等你来写。</p>
+              </div>
+            </article>
+          </aside>
+        </div>
+      </div>
     </section>
 
-    <!-- 时间规划 + 智能建议 + 打卡 -->
-    <section class="section container" id="plan" aria-labelledby="planTitle">
-      <div class="section-heading">
-        <div>
-          <span class="kicker">DAILY CANVAS</span>
-          <h2 id="planTitle">给今天的时间，画一张地图</h2>
+    <!-- ============================================================
+         时间规划
+         ============================================================ -->
+    <section class="view" id="view-plan" data-view-panel="plan" aria-labelledby="viewPlanTitle" hidden>
+      <div class="container view-shell">
+        <div class="view-heading">
+          <div>
+            <span class="kicker">DAILY CANVAS</span>
+            <h2 class="view-title" id="viewPlanTitle">给今天的时间，画一张地图</h2>
+            <p>拖动滑杆调整时长，图表、平衡指数与节奏建议会实时更新。</p>
+          </div>
+          <span class="view-chip">实时计算</span>
         </div>
-        <p>拖动滑杆调整时长，图表与建议会实时更新。</p>
-      </div>
 
-      <div class="plan-grid">
-        <article class="card chart-card">
+        <div class="plan-grid">
+          <article class="card chart-card">
+            <div class="card-heading">
+              <div>
+                <h3>课余时间分配</h3>
+                <p>以今日课余计划为例 · 单位：小时</p>
+              </div>
+              <div class="chart-total">
+                <span>合计</span>
+                <strong id="chartTotalHours">8</strong>
+                <small>h</small>
+              </div>
+            </div>
+
+            <div class="chart-shell">
+              <div class="chart-visual">
+                <div id="timeChart" class="chart-canvas" role="img" aria-label="课余时间分配饼图"></div>
+                <div id="chartFallback" class="chart-fallback" hidden aria-hidden="true">
+                  <div class="fallback-ring" id="fallbackRing"></div>
+                </div>
+                <div class="chart-center" aria-hidden="true">
+                  <strong id="chartCenterValue">8</strong>
+                  <span>小时 · 今日规划</span>
+                </div>
+                <div class="chart-empty" id="chartEmpty" hidden>
+                  <strong>还没有分配时间</strong>
+                  <span>拖动下方滑杆，给今天一点方向。</span>
+                </div>
+              </div>
+              <ul class="chart-legend" id="chartLegend" aria-label="时间分配图例"></ul>
+            </div>
+
+            <div class="time-editor">
+              <div class="time-editor__top">
+                <span>调整你的课余计划</span>
+                <button type="button" class="text-button" id="resetPlan">恢复默认</button>
+              </div>
+              <div class="slider-list" id="allocationSliders"></div>
+              <button type="button" class="btn btn--soft btn--block" id="suggestPlan">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M10 2.5c.5 3.6 2.4 5.4 6 6-3.6.5-5.5 2.4-6 6-.5-3.6-2.4-5.5-6-6 3.6-.6 5.5-2.4 6-6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M15.5 13c.2 1.5 1 2.3 2.5 2.5-1.5.2-2.3 1-2.5 2.5-.2-1.5-1-2.3-2.5-2.5 1.5-.2 2.3-1 2.5-2.5Z" fill="currentColor"/>
+                </svg>
+                一键生成均衡方案
+              </button>
+            </div>
+
+            <p class="chart-note">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.2" stroke="currentColor" stroke-width="1.4"/><path d="M10 9v4.2M10 6.3v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              小建议：学习占比 40% 以上、运动不少于 12%，娱乐控制在 30% 以内。
+            </p>
+          </article>
+
+          <aside class="side-stack">
+            <article class="card ai-card" aria-labelledby="aiTitle">
+              <div class="ai-card__header">
+                <div class="ai-avatar" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M12 3.2c.7 4.2 2.8 6.3 7 7-4.2.7-6.3 2.8-7 7-.7-4.2-2.8-6.3-7-7 4.2-.7 6.3-2.8 7-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M18.3 15.5c.3 1.7 1.2 2.6 2.9 2.9-1.7.3-2.6 1.2-2.9 2.9-.3-1.7-1.2-2.6-2.9-2.9 1.7-.3 2.6-1.2 2.9-2.9Z" fill="currentColor"/>
+                  </svg>
+                </div>
+                <div class="ai-card__title">
+                  <div>
+                    <h3 id="aiTitle">AI 小助手</h3>
+                    <span class="tiny-tag">本地智能分析</span>
+                  </div>
+                  <p>根据你的时间配比与打卡状态生成建议</p>
+                </div>
+                <span class="live-indicator"><span></span>LIVE</span>
+              </div>
+
+              <div class="ai-insight">
+                <span class="ai-insight__label">今日洞察</span>
+                <p id="aiAdvice">正在读取你的今日计划…</p>
+              </div>
+
+              <div class="balance-panel">
+                <div class="balance-top">
+                  <span>时间平衡指数</span>
+                  <strong><span id="balanceScore">0</span><small>/100</small></strong>
+                </div>
+                <div class="balance-track" role="progressbar" aria-label="时间平衡指数" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="balanceProgress">
+                  <span id="balanceBar"></span>
+                </div>
+                <p id="balanceCaption">waiting for data</p>
+              </div>
+
+              <div class="ai-tags" id="aiTags"></div>
+            </article>
+
+            <article class="card principle-card">
+              <div class="principle-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.4"/></svg>
+              </div>
+              <h3>三个小原则</h3>
+              <ul class="principle-list">
+                <li><span>01</span>先排重要的事，再填满空白。</li>
+                <li><span>02</span>给娱乐留位置，也给它边界。</li>
+                <li><span>03</span>计划可以调整，行动不能缺席。</li>
+              </ul>
+            </article>
+          </aside>
+        </div>
+
+        <article class="card schedule-card" aria-labelledby="scheduleTitle">
           <div class="card-heading">
             <div>
-              <h3>课余时间分配</h3>
-              <p>以今日课余计划为例 · 单位：小时</p>
+              <span class="kicker">AI RHYTHM SUGGESTION</span>
+              <h3 id="scheduleTitle">今日节奏建议</h3>
+              <p>根据你的时间配比生成的参考时段，可按实际情况自由调整。</p>
             </div>
-            <div class="chart-total">
-              <span>合计</span>
-              <strong id="chartTotalHours">8</strong>
-              <small>h</small>
-            </div>
-          </div>
-
-          <div class="chart-shell">
-            <div class="chart-visual">
-              <div id="timeChart" class="chart-canvas" role="img" aria-label="课余时间分配饼图"></div>
-              <div id="chartFallback" class="chart-fallback" hidden aria-hidden="true">
-                <div class="fallback-ring" id="fallbackRing"></div>
-              </div>
-              <div class="chart-center" aria-hidden="true">
-                <strong id="chartCenterValue">8</strong>
-                <span>小时 · 今日规划</span>
-              </div>
-              <div class="chart-empty" id="chartEmpty" hidden>
-                <strong>还没有分配时间</strong>
-                <span>拖动下方滑杆，给今天一点方向。</span>
-              </div>
-            </div>
-
-            <ul class="chart-legend" id="chartLegend" aria-label="时间分配图例"></ul>
-          </div>
-
-          <div class="time-editor">
-            <div class="time-editor__top">
-              <span>调整你的课余计划</span>
-              <button type="button" class="text-button" id="resetPlan">恢复默认</button>
-            </div>
-            <div class="slider-list" id="allocationSliders"></div>
-            <button type="button" class="btn btn--soft btn--block" id="suggestPlan">
-              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M10 2.5c.5 3.6 2.4 5.4 6 6-3.6.5-5.5 2.4-6 6-.5-3.6-2.4-5.5-6-6 3.6-.6 5.5-2.4 6-6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-                <path d="M15.5 13c.2 1.5 1 2.3 2.5 2.5-1.5.2-2.3 1-2.5 2.5-.2-1.5-1-2.3-2.5-2.5 1.5-.2 2.3-1 2.5-2.5Z" fill="currentColor"/>
-              </svg>
-              一键生成均衡方案
+            <button type="button" class="btn btn--soft btn--small" id="generateSchedule">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M15.8 4.2A7 7 0 1 0 16 13M15.8 4.2V8h-3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              换一种节奏
             </button>
           </div>
-
-          <p class="chart-note">
+          <div class="schedule-list" id="scheduleList"></div>
+          <p class="schedule-note" id="scheduleNote">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.2" stroke="currentColor" stroke-width="1.4"/><path d="M10 9v4.2M10 6.3v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            小建议：学习占比 40% 以上、运动不少于 12%，娱乐控制在 30% 以内。
+            这是启发式建议，不是固定课表；有课或临时安排时，优先现实节奏。
           </p>
         </article>
-
-        <div class="side-stack">
-          <article class="card ai-card" aria-labelledby="aiTitle">
-            <div class="ai-card__header">
-              <div class="ai-avatar" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M12 3.2c.7 4.2 2.8 6.3 7 7-4.2.7-6.3 2.8-7 7-.7-4.2-2.8-6.3-7-7 4.2-.7 6.3-2.8 7-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-                  <path d="M18.3 15.5c.3 1.7 1.2 2.6 2.9 2.9-1.7.3-2.6 1.2-2.9 2.9-.3-1.7-1.2-2.6-2.9-2.9 1.7-.3 2.6-1.2 2.9-2.9Z" fill="currentColor"/>
-                </svg>
-              </div>
-              <div class="ai-card__title">
-                <div>
-                  <h3 id="aiTitle">AI 小助手</h3>
-                  <span class="tiny-tag">本地智能分析</span>
-                </div>
-                <p>根据你的时间配比与打卡状态生成建议</p>
-              </div>
-              <span class="live-indicator"><span></span>LIVE</span>
-            </div>
-
-            <div class="ai-insight">
-              <span class="ai-insight__label">今日洞察</span>
-              <p id="aiAdvice">正在读取你的今日计划…</p>
-            </div>
-
-            <div class="balance-panel">
-              <div class="balance-top">
-                <span>时间平衡指数</span>
-                <strong><span id="balanceScore">0</span><small>/100</small></strong>
-              </div>
-              <div class="balance-track" role="progressbar" aria-label="时间平衡指数" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="balanceProgress">
-                <span id="balanceBar"></span>
-              </div>
-              <p id="balanceCaption">waiting for data</p>
-            </div>
-
-            <div class="ai-tags" id="aiTags"></div>
-          </article>
-
-          <article class="card checkin-card" id="checkin" aria-labelledby="checkinTitle">
-            <div class="checkin-card__header">
-              <div>
-                <span class="kicker">DAILY CHECK-IN</span>
-                <h3 id="checkinTitle">今天，最有意义的一件事</h3>
-              </div>
-              <time class="date-pill date-pill--small" id="checkinDate" datetime="">12月10日</time>
-            </div>
-            <p class="checkin-lead">不必惊天动地，一件小事就值得被记住。</p>
-
-            <form id="checkinForm" novalidate>
-              <label class="sr-only" for="checkinInput">输入今天最有意义的一件事</label>
-              <div class="input-shell">
-                <input
-                  type="text"
-                  id="checkinInput"
-                  name="checkin"
-                  maxlength="80"
-                  autocomplete="off"
-                  placeholder="比如：背了 50 个英语单词"
-                  aria-describedby="charCounter"
-                >
-                <span class="char-counter" id="charCounter"><span id="charCount">0</span>/80</span>
-              </div>
-              <button type="submit" class="btn btn--primary btn--block" id="checkinSubmit">
-                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path d="M4.2 10.4 8 14l7.8-8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                收进今日成就
-              </button>
-            </form>
-
-            <div class="quick-fill">
-              <span>没灵感？试试</span>
-              <div class="quick-chips">
-                <button type="button" class="quick-chip" data-fill="背了 50 个英语单词">背50个单词</button>
-                <button type="button" class="quick-chip" data-fill="晚饭后去操场跑了两公里">跑了两公里</button>
-                <button type="button" class="quick-chip" data-fill="吃了三碗大白饭，今天也很有能量">吃了三碗大白饭</button>
-              </div>
-            </div>
-
-            <div class="checkin-meta">
-              <span class="streak-chip">
-                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path d="M10.5 2.8c.2 2.6-1.2 3.5-2.4 4.9-1 1.2-1.8 2.4-1.8 4.1a4.6 4.6 0 0 0 9.2 0c0-2-1-3.7-2.2-5.1-.2 1-.8 1.7-1.5 2.1.2-2.4-.3-4.5-1.3-6Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                连续打卡 <strong id="checkinStreak">0</strong> 天
-              </span>
-              <span id="todayCheckinHint">今天还没有打卡</span>
-            </div>
-          </article>
-        </div>
       </div>
     </section>
 
-    <!-- 打卡记录 -->
-    <section class="section container" id="records" aria-labelledby="recordsTitle">
-      <div class="section-heading section-heading--records">
-        <div>
-          <span class="kicker">LITTLE WINS</span>
-          <h2 id="recordsTitle">那些被你记住的小事</h2>
+    <!-- ============================================================
+         专注空间
+         ============================================================ -->
+    <section class="view" id="view-focus" data-view-panel="focus" aria-labelledby="viewFocusTitle" hidden>
+      <div class="container view-shell">
+        <div class="view-heading">
+          <div>
+            <span class="kicker">DEEP WORK SPACE</span>
+            <h2 class="view-title" id="viewFocusTitle">把注意力，交还给一件事</h2>
+            <p>25 分钟是起点。选一个时长，关掉噪音，只和眼前的事待在一起。</p>
+          </div>
+          <span class="view-chip">后台持续计时</span>
         </div>
-        <div class="records-actions">
-          <button type="button" class="text-button text-button--icon" id="exportRecords">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M10 3v8.5M6.6 8.4 10 11.8l3.4-3.4M4 14.5v1.2c0 .7.6 1.3 1.3 1.3h9.4c.7 0 1.3-.6 1.3-1.3v-1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            导出 CSV
-          </button>
-          <button type="button" class="text-button text-button--danger" id="clearAll">清空记录</button>
+
+        <div class="focus-grid">
+          <article class="card focus-timer-card">
+            <div class="focus-timer-top">
+              <span class="kicker">FOCUS TIMER</span>
+              <div class="focus-modes" id="focusModes" role="group" aria-label="选择专注时长">
+                <button type="button" class="focus-mode is-active" data-minutes="25" aria-pressed="true">25 分钟</button>
+                <button type="button" class="focus-mode" data-minutes="45" aria-pressed="false">45 分钟</button>
+                <button type="button" class="focus-mode" data-minutes="60" aria-pressed="false">60 分钟</button>
+              </div>
+            </div>
+
+            <div class="focus-ring-wrap">
+              <svg class="focus-ring" viewBox="0 0 260 260" aria-hidden="true">
+                <defs>
+                  <linearGradient id="focusRingGradient" x1="35" y1="25" x2="225" y2="235" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#7FB2FF"/>
+                    <stop offset=".5" stop-color="#4C7DF7"/>
+                    <stop offset="1" stop-color="#32C7A0"/>
+                  </linearGradient>
+                </defs>
+                <circle class="focus-ring__track" cx="130" cy="130" r="110"></circle>
+                <circle class="focus-ring__progress" id="focusRingProgress" cx="130" cy="130" r="110"></circle>
+              </svg>
+              <div class="focus-readout">
+                <span class="focus-status" id="focusStatusLabel">准备开始</span>
+                <strong id="focusTime">25:00</strong>
+                <span class="focus-mode-label" id="focusModeLabel">番茄专注 · 25 分钟</span>
+              </div>
+            </div>
+
+            <div class="focus-intention">
+              <label for="focusIntention">这一次，只想做好</label>
+              <input type="text" id="focusIntention" maxlength="50" autocomplete="off" placeholder="写下此刻唯一专注的事">
+            </div>
+
+            <div class="focus-actions">
+              <button type="button" class="btn btn--primary btn--wide" id="focusToggle">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 5.5 7 4.5-7 4.5v-9Z" fill="currentColor"/></svg>
+                <span>开始专注</span>
+              </button>
+              <button type="button" class="btn btn--ghost" id="focusReset">重置</button>
+            </div>
+            <p class="focus-tip">切换页面不会中断计时；完成后会自动记录这段专注。</p>
+          </article>
+
+          <div class="focus-side">
+            <article class="card focus-stats-card">
+              <div class="card-heading">
+                <div>
+                  <span class="kicker">FOCUS DATA</span>
+                  <h3>专注数据</h3>
+                </div>
+                <span class="tiny-tag">本地统计</span>
+              </div>
+              <div class="focus-stat-grid">
+                <div><strong id="focusTodayStat">0</strong><span>今日分钟</span></div>
+                <div><strong id="focusWeekStat">0</strong><span>本周分钟</span></div>
+                <div><strong id="focusTotalStat">0</strong><span>累计分钟</span></div>
+                <div><strong id="focusCountStat">0</strong><span>完成番茄</span></div>
+              </div>
+              <p class="focus-insight" id="focusInsight">还没有专注记录，开始第一个番茄吧。</p>
+            </article>
+
+            <article class="card focus-tips">
+              <span class="kicker">FOCUS NOTES</span>
+              <h3>专注小原则</h3>
+              <ol>
+                <li><span>1</span>只选一件最重要的事。</li>
+                <li><span>2</span>手机关静音，放到视线外。</li>
+                <li><span>3</span>结束前允许自己只做一点点。</li>
+              </ol>
+            </article>
+          </div>
         </div>
+
+        <article class="card focus-history-card">
+          <div class="card-heading">
+            <div>
+              <span class="kicker">FOCUS LOG</span>
+              <h3>最近专注</h3>
+            </div>
+            <span class="records-count" id="focusHistoryCount">共 0 次</span>
+          </div>
+          <div class="focus-history" id="focusHistory"></div>
+          <div class="empty-inline" id="focusEmpty" hidden>
+            <span class="empty-inline__icon" aria-hidden="true">⏳</span>
+            <div><strong>还没有专注记录</strong><p>回到上方，开始你的第一个 25 分钟。</p></div>
+          </div>
+        </article>
       </div>
+    </section>
 
-      <article class="card records-card">
-        <div class="records-toolbar">
-          <div class="filter-tabs" role="group" aria-label="按时间筛选打卡记录">
-            <button type="button" class="filter-tab is-active" data-filter="all" aria-pressed="true">全部</button>
-            <button type="button" class="filter-tab" data-filter="week" aria-pressed="false">本周</button>
-            <button type="button" class="filter-tab" data-filter="month" aria-pressed="false">本月</button>
+    <!-- ============================================================
+         数据洞察
+         ============================================================ -->
+    <section class="view" id="view-insights" data-view-panel="insights" aria-labelledby="viewInsightsTitle" hidden>
+      <div class="container view-shell">
+        <div class="view-heading view-heading--actions">
+          <div>
+            <span class="kicker">GROWTH INSIGHTS</span>
+            <h2 class="view-title" id="viewInsightsTitle">把坚持，变成看得见的证据</h2>
+            <p>打卡、专注、任务与时间分配共同拼成你的成长轨迹。</p>
           </div>
-          <span class="records-count" id="recordsCount">共 0 条</span>
+          <div class="records-actions">
+            <button type="button" class="text-button text-button--icon" id="exportRecords">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M10 3v8.5M6.6 8.4 10 11.8l3.4-3.4M4 14.5v1.2c0 .7.6 1.3 1.3 1.3h9.4c.7 0 1.3-.6 1.3-1.3v-1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              导出 CSV
+            </button>
+            <button type="button" class="text-button text-button--danger" id="clearAll">清空打卡</button>
+          </div>
         </div>
 
-        <div class="record-list" id="recordList"></div>
+        <div class="insight-stat-grid">
+          <div class="insight-stat">
+            <span class="insight-stat__icon" aria-hidden="true">✦</span>
+            <strong id="insightTotalCheckins">0</strong>
+            <span>累计打卡</span>
+          </div>
+          <div class="insight-stat">
+            <span class="insight-stat__icon" aria-hidden="true">🔥</span>
+            <strong id="insightStreak">0</strong>
+            <span>连续天数</span>
+          </div>
+          <div class="insight-stat">
+            <span class="insight-stat__icon" aria-hidden="true">⏳</span>
+            <strong id="insightFocusMinutes">0</strong>
+            <span>专注分钟</span>
+          </div>
+          <div class="insight-stat">
+            <span class="insight-stat__icon" aria-hidden="true">✓</span>
+            <strong id="insightTasksDone">0</strong>
+            <span>完成任务</span>
+          </div>
+        </div>
 
-        <div class="empty-state" id="emptyState" hidden>
-          <div class="empty-state__art" aria-hidden="true">
-            <span class="empty-orbit"></span>
-            <svg viewBox="0 0 48 48" fill="none">
-              <path d="M14 10h20a5 5 0 0 1 5 5v20a5 5 0 0 1-5 5H14a5 5 0 0 1-5-5V15a5 5 0 0 1 5-5Z" stroke="currentColor" stroke-width="2"/>
-              <path d="M16 20h16M16 27h10M16 34h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <div class="insights-grid">
+          <article class="card weekly-chart-card">
+            <div class="card-heading">
+              <div>
+                <span class="kicker">LAST 7 DAYS</span>
+                <h3>近 7 天节奏</h3>
+              </div>
+              <span class="chart-mode-label">打卡 · 专注</span>
+            </div>
+            <div class="weekly-chart" id="weeklyChart" role="img" aria-label="最近七天打卡次数与专注分钟图表"></div>
+            <div class="weekly-fallback" id="weeklyFallback" hidden></div>
+          </article>
+
+          <article class="card heatmap-card">
+            <div class="card-heading">
+              <div>
+                <span class="kicker">ACTIVITY MAP</span>
+                <h3>最近 5 周</h3>
+              </div>
+              <span class="chart-mode-label" id="heatmapRange">—</span>
+            </div>
+            <div class="heatmap-weekdays" aria-hidden="true">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div class="heatmap-grid" id="heatmap"></div>
+            <div class="heatmap-footer">
+              <span>颜色越深，说明当天越活跃</span>
+              <span class="heatmap-legend" aria-label="活跃度从低到高">
+                <i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i>
+              </span>
+            </div>
+          </article>
+        </div>
+
+        <article class="card weekly-report-card">
+          <div class="weekly-report-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 3.2c.7 4.2 2.8 6.3 7 7-4.2.7-6.3 2.8-7 7-.7-4.2-2.8-6.3-7-7 4.2-.7 6.3-2.8 7-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M18.3 15.5c.3 1.7 1.2 2.6 2.9 2.9-1.7.3-2.6 1.2-2.9 2.9-.3-1.7-1.2-2.6-2.9-2.9 1.7-.3 2.6-1.2 2.9-2.9Z" fill="currentColor"/>
             </svg>
           </div>
-          <h3 id="emptyTitle">这里还空着</h3>
-          <p id="emptyText">去写下第一件值得纪念的小事吧。</p>
-          <a href="#checkin" class="btn btn--ghost btn--small">去打卡</a>
-        </div>
+          <div class="weekly-report-body">
+            <span class="kicker">AI WEEKLY REVIEW</span>
+            <h3>本周成长周报</h3>
+            <p id="weeklyReportText">正在汇总这一周的小小进步…</p>
+            <div class="report-tags" id="weeklyReportTags"></div>
+          </div>
+        </article>
 
-        <div class="records-footer">
-          <span class="privacy-note">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.8 16 5v4.4c0 3.5-2.4 6.3-6 7.8-3.6-1.5-6-4.3-6-7.8V5l6-2.2Z" stroke="currentColor" stroke-width="1.4"/><path d="m7.4 9.8 1.7 1.7 3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            数据只保存在这台设备的浏览器里，刷新或关闭页面都不会丢失。
-          </span>
-          <span class="record-storage-note" id="storageNote">localStorage · 完全离线</span>
-        </div>
-      </article>
+        <article class="card achievements-card">
+          <div class="card-heading">
+            <div>
+              <span class="kicker">MILESTONES</span>
+              <h3>成就徽章</h3>
+              <p>不是和别人比较，只是给坚持留下一点纪念。</p>
+            </div>
+            <span class="count-pill" id="achievementCount">0 / 8</span>
+          </div>
+          <div class="achievements-grid" id="achievementsGrid"></div>
+        </article>
+
+        <article class="card records-card" aria-labelledby="recordsTitle">
+          <div class="card-heading records-heading">
+            <div>
+              <span class="kicker">LITTLE WINS</span>
+              <h3 id="recordsTitle">那些被你记住的小事</h3>
+            </div>
+            <div class="filter-tabs" role="group" aria-label="按时间筛选打卡记录">
+              <button type="button" class="filter-tab is-active" data-filter="all" aria-pressed="true">全部</button>
+              <button type="button" class="filter-tab" data-filter="week" aria-pressed="false">本周</button>
+              <button type="button" class="filter-tab" data-filter="month" aria-pressed="false">本月</button>
+            </div>
+          </div>
+
+          <div class="records-toolbar">
+            <span class="records-count" id="recordsCount">共 0 条</span>
+            <span class="record-storage-note" id="storageNote">localStorage · 完全离线</span>
+          </div>
+
+          <div class="record-list" id="recordList"></div>
+
+          <div class="empty-state" id="emptyState" hidden>
+            <div class="empty-state__art" aria-hidden="true">
+              <span class="empty-orbit"></span>
+              <svg viewBox="0 0 48 48" fill="none">
+                <path d="M14 10h20a5 5 0 0 1 5 5v20a5 5 0 0 1-5 5H14a5 5 0 0 1-5-5V15a5 5 0 0 1 5-5Z" stroke="currentColor" stroke-width="2"/>
+                <path d="M16 20h16M16 27h10M16 34h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <h3 id="emptyTitle">这里还空着</h3>
+            <p id="emptyText">去写下第一件值得纪念的小事吧。</p>
+            <button type="button" class="btn btn--ghost btn--small" data-view-target="today">去打卡</button>
+          </div>
+
+          <div class="records-footer">
+            <span class="privacy-note">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.8 16 5v4.4c0 3.5-2.4 6.3-6 7.8-3.6-1.5-6-4.3-6-7.8V5l6-2.2Z" stroke="currentColor" stroke-width="1.4"/><path d="m7.4 9.8 1.7 1.7 3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              数据只保存在这台设备的浏览器里，刷新或关闭页面都不会丢失。
+            </span>
+            <span class="record-tip">把小事写下来，未来会感谢现在的你。</span>
+          </div>
+        </article>
+      </div>
     </section>
   </main>
 
   <footer class="site-footer container">
     <div class="footer-brand">
       <span class="footer-dot" aria-hidden="true"></span>
-      课余拾光 · 大学生课余时间规划与打卡系统
+      课余拾光 2.0 · 大学生时间规划与成长系统
     </div>
-    <p>HTML5 / CSS3 / 原生 JavaScript / ECharts · AI 课程设计作品</p>
+    <p>HTML5 / CSS3 / 原生 JavaScript / ECharts · <a href="https://github.com/hmhmhm-maker/student-time-tracker" target="_blank" rel="noopener noreferrer">GitHub 开源仓库</a></p>
   </footer>
+
+  <nav class="mobile-tabbar" aria-label="移动端页面导航">
+    <button type="button" class="mobile-tab is-active" data-view="today" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 10 8-6 8 6v8.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.5 20v-5h5v5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      <span>今日</span>
+    </button>
+    <button type="button" class="mobile-tab" data-view="plan">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/><path d="M12 12V4.5M12 12l6 3.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <span>规划</span>
+    </button>
+    <button type="button" class="mobile-tab" data-view="focus">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="13" r="7" stroke="currentColor" stroke-width="1.7"/><path d="M12 9v4l2.6 1.6M9.5 2.5h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <span>专注</span>
+    </button>
+    <button type="button" class="mobile-tab" data-view="insights">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.5 15.5v-3M12 15.5V8M16.5 15.5v-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <span>洞察</span>
+    </button>
+  </nav>
 
   <dialog class="confirm-dialog" id="clearDialog" aria-labelledby="clearDialogTitle">
     <div class="confirm-dialog__inner">

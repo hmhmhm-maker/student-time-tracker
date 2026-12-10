@@ -1,65 +1,44 @@
 /* =========================================================
-   课余拾光 · Student Time Tracker
+   课余拾光 2.0 · Student Time Tracker
    纯前端单页应用 · 原生 JavaScript
    ========================================================= */
 (function () {
   'use strict';
 
-  /* ---------- 常量与配置 ---------- */
+  /* ---------- 常量 ---------- */
   const CATEGORIES = Object.freeze([
-    {
-      key: 'study',
-      name: '学习时间',
-      hint: '上课 / 作业 / 阅读',
-      chartName: '学习时间',
-      color: '#4C7DF7'
-    },
-    {
-      key: 'play',
-      name: '娱乐时间',
-      hint: '打游戏 / 看视频',
-      chartName: '娱乐时间（打游戏/看视频）',
-      color: '#FF8B63'
-    },
-    {
-      key: 'sport',
-      name: '运动时间',
-      hint: '跑步 / 球类 / 拉伸',
-      chartName: '运动时间',
-      color: '#32C7A0'
-    },
-    {
-      key: 'other',
-      name: '其他时间',
-      hint: '社团 / 通勤 / 杂事',
-      chartName: '其他时间',
-      color: '#F2C14E'
-    }
+    { key: 'study', name: '学习时间', hint: '上课 / 作业 / 阅读', chartName: '学习时间', color: '#4C7DF7' },
+    { key: 'play', name: '娱乐时间', hint: '打游戏 / 看视频', chartName: '娱乐时间（打游戏/看视频）', color: '#FF8B63' },
+    { key: 'sport', name: '运动时间', hint: '跑步 / 球类 / 拉伸', chartName: '运动时间', color: '#32C7A0' },
+    { key: 'other', name: '其他时间', hint: '社团 / 通勤 / 杂事', chartName: '其他时间', color: '#F2C14E' }
   ]);
 
-  const DEFAULT_PLAN = Object.freeze({
-    study: 3.5,
-    play: 2.5,
-    sport: 1,
-    other: 1
-  });
-
-  const IDEAL_PERCENTAGES = Object.freeze({
-    study: 45,
-    play: 20,
-    sport: 15,
-    other: 20
-  });
+  const DEFAULT_PLAN = Object.freeze({ study: 3.5, play: 2.5, sport: 1, other: 1 });
+  const IDEAL_PERCENTAGES = Object.freeze({ study: 45, play: 20, sport: 15, other: 20 });
 
   const STORAGE_KEYS = Object.freeze({
     checkins: 'timeflow.checkins.v1',
     plan: 'timeflow.plan.v1',
-    theme: 'timeflow.theme.v1'
+    theme: 'timeflow.theme.v1',
+    tasks: 'timeflow.tasks.v1',
+    focus: 'timeflow.focus.v1'
   });
 
+  const MOODS = Object.freeze({
+    happy: { emoji: '😄', label: '开心' },
+    calm: { emoji: '🙂', label: '充实' },
+    tired: { emoji: '😮‍💨', label: '疲惫' },
+    fired: { emoji: '🔥', label: '燃起来' }
+  });
+
+  const FOCUS_MODES = Object.freeze([25, 45, 60]);
   const MAX_TOTAL_HOURS = 12;
   const MAX_CATEGORY_HOURS = 8;
   const MAX_TEXT_LENGTH = 80;
+  const MAX_TASK_LENGTH = 60;
+  const MAX_TASKS = 6;
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 39;
+  const FOCUS_RING_CIRCUMFERENCE = 2 * Math.PI * 110;
 
   const QUOTES = Object.freeze([
     '时间不是挤出来的，是选出来的。',
@@ -73,33 +52,55 @@
   ]);
 
   const WEEKDAYS = Object.freeze(['周日', '周一', '周二', '周三', '周四', '周五', '周六']);
+  const VIEW_TITLES = Object.freeze({
+    today: '今日概览',
+    plan: '时间规划',
+    focus: '专注空间',
+    insights: '数据洞察'
+  });
+  const VALID_VIEWS = Object.freeze(['today', 'plan', 'focus', 'insights']);
+
   const TIME_FORMATTER = new Intl.DateTimeFormat('zh-CN', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false
   });
 
-  /* ---------- 运行时状态 ---------- */
+  /* ---------- 状态 ---------- */
   const state = {
     plan: { ...DEFAULT_PLAN },
+    tasks: [],
     checkins: [],
+    focusSessions: [],
     filter: 'all',
+    mood: 'calm',
+    activeView: 'today',
     chart: null,
-    chartMode: 'fallback',
+    insightChart: null,
     storageAvailable: true,
     currentDay: '',
-    didSeed: false,
-    initialized: false,
+    didSeedCheckins: false,
+    didSeedTasks: false,
     toastTimer: 0,
     planSaveTimer: 0,
     planAnimationId: 0,
-    resizeObserver: null
+    resizeObserver: null,
+    scheduleVariant: 0,
+    focusMode: 25,
+    focusTimer: {
+      status: 'idle',
+      remaining: 25 * 60,
+      endAt: null,
+      intervalId: 0,
+      startedAt: null
+    },
+    initialized: false
   };
 
   const memoryStore = new Map();
   let sliderInputs = new Map();
 
-  /* ---------- 工具函数 ---------- */
+  /* ---------- 基础工具 ---------- */
   const $ = (selector, root) => (root || document).querySelector(selector);
   const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
 
@@ -138,6 +139,13 @@
     return result;
   }
 
+  function startOfWeek(date) {
+    const start = startOfDay(date);
+    const day = (start.getDay() + 6) % 7;
+    start.setDate(start.getDate() - day);
+    return start;
+  }
+
   function isSameDay(first, second) {
     return toDateKey(first) === toDateKey(second);
   }
@@ -146,7 +154,49 @@
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
       return window.crypto.randomUUID();
     }
-    return `checkin-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    return `item-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
+  function formatRecordTime(date) {
+    return TIME_FORMATTER.format(date).replace(/\u200e/g, '');
+  }
+
+  function formatShortDate(date) {
+    return `${date.getMonth() + 1}/${date.getDate()}`;
+  }
+
+  function formatDayName(date) {
+    return WEEKDAYS[date.getDay()];
+  }
+
+  function getGreeting(date) {
+    const hour = date.getHours();
+    if (hour < 5) return '夜深了，记得给明天留点力气';
+    if (hour < 11) return '早上好，今天也要闪闪发光';
+    if (hour < 14) return '中午好，给自己一点留白';
+    if (hour < 18) return '下午好，继续稳稳向前';
+    return '晚上好，收好今天的闪光时刻';
+  }
+
+  function getQuote(date) {
+    const index = (date.getFullYear() * 372 + date.getMonth() * 31 + date.getDate()) % QUOTES.length;
+    return QUOTES[index];
+  }
+
+  function setText(selector, value) {
+    const element = $(selector);
+    if (element) element.textContent = value;
+  }
+
+  function bumpNumber(element) {
+    if (!element) return;
+    element.classList.remove('number-bump');
+    void element.offsetWidth;
+    element.classList.add('number-bump');
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   function getPlanTotal(plan) {
@@ -193,53 +243,7 @@
     return result;
   }
 
-  function formatRecordTime(date) {
-    return TIME_FORMATTER.format(date).replace(/\u200e/g, '');
-  }
-
-  function getDateGroupLabel(date) {
-    const today = new Date();
-    if (isSameDay(date, today)) return '今天';
-    if (isSameDay(date, addDays(today, -1))) return '昨天';
-
-    const weekday = WEEKDAYS[date.getDay()];
-    if (date.getFullYear() !== today.getFullYear()) {
-      return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 · ${weekday}`;
-    }
-    return `${date.getMonth() + 1}月${date.getDate()}日 · ${weekday}`;
-  }
-
-  function getGreeting(date) {
-    const hour = date.getHours();
-    if (hour < 5) return '夜深了，记得给明天留点力气';
-    if (hour < 11) return '早上好，今天也要闪闪发光';
-    if (hour < 14) return '中午好，给自己一点留白';
-    if (hour < 18) return '下午好，继续稳稳向前';
-    return '晚上好，收好今天的闪光时刻';
-  }
-
-  function getQuote(date) {
-    const index = (date.getFullYear() * 372 + date.getMonth() * 31 + date.getDate()) % QUOTES.length;
-    return QUOTES[index];
-  }
-
-  function setText(selector, value) {
-    const element = $(selector);
-    if (element) element.textContent = value;
-  }
-
-  function bumpNumber(element) {
-    if (!element) return;
-    element.classList.remove('number-bump');
-    void element.offsetWidth;
-    element.classList.add('number-bump');
-  }
-
-  function prefersReducedMotion() {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-
-  /* ---------- 本地存储 ---------- */
+  /* ---------- 存储 ---------- */
   function testStorage() {
     try {
       const key = '__timeflow_storage_test__';
@@ -275,18 +279,15 @@
   }
 
   function syncStorageUI() {
-    const saveStateText = $('#saveStateText');
-    const storageNote = $('#storageNote');
-
     if (!state.storageAvailable) {
-      if (saveStateText) saveStateText.textContent = '临时保存';
-      if (storageNote) storageNote.textContent = '内存模式 · 关闭页面后不保留';
+      setText('#saveStateText', '临时保存');
+      setText('#storageNote', '内存模式 · 关闭页面后不保留');
       const saveState = $('.save-state');
       if (saveState) saveState.title = '浏览器禁用了本地存储，本次数据只会保留到关闭页面';
     }
   }
 
-  /* ---------- 数据读取与清洗 ---------- */
+  /* ---------- 计划数据 ---------- */
   function sanitizePlan(rawPlan) {
     const source = rawPlan && typeof rawPlan === 'object' ? rawPlan : {};
     const plan = {};
@@ -316,24 +317,160 @@
     }
   }
 
+  function savePlanNow() {
+    window.clearTimeout(state.planSaveTimer);
+    writeRaw(STORAGE_KEYS.plan, JSON.stringify(state.plan));
+  }
+
+  function schedulePlanSave() {
+    window.clearTimeout(state.planSaveTimer);
+    state.planSaveTimer = window.setTimeout(savePlanNow, 120);
+  }
+
+  /* ---------- 任务数据 ---------- */
+  function normalizeTask(item) {
+    if (!item || typeof item !== 'object') return null;
+    if (typeof item.text !== 'string') return null;
+
+    const text = item.text.trim().slice(0, MAX_TASK_LENGTH);
+    if (!text) return null;
+
+    const createdAt = new Date(item.createdAt);
+    const createdAtIso = Number.isNaN(createdAt.getTime()) ? new Date().toISOString() : createdAt.toISOString();
+    const done = Boolean(item.done);
+    let completedAt = null;
+
+    if (done) {
+      const completedDate = item.completedAt ? new Date(item.completedAt) : null;
+      completedAt = completedDate && !Number.isNaN(completedDate.getTime())
+        ? completedDate.toISOString()
+        : createdAtIso;
+    }
+
+    return {
+      id: typeof item.id === 'string' && item.id ? item.id : createId(),
+      text,
+      done,
+      createdAt: createdAtIso,
+      completedAt,
+      demo: Boolean(item.demo)
+    };
+  }
+
+  function createDemoTasks() {
+    const now = new Date();
+    const yesterday = addDays(now, -1);
+    yesterday.setHours(20, 10, 0, 0);
+
+    return [
+      {
+        id: createId(),
+        text: '完成人工智能课程网站的答辩彩排',
+        done: false,
+        createdAt: new Date().toISOString(),
+        completedAt: null,
+        demo: true
+      },
+      {
+        id: createId(),
+        text: '整理本周的课程笔记',
+        done: true,
+        createdAt: addDays(now, -1).toISOString(),
+        completedAt: yesterday.toISOString(),
+        demo: true
+      },
+      {
+        id: createId(),
+        text: '晚饭后散步 30 分钟',
+        done: false,
+        createdAt: new Date().toISOString(),
+        completedAt: null,
+        demo: true
+      }
+    ];
+  }
+
+  function loadTasks() {
+    const raw = readRaw(STORAGE_KEYS.tasks);
+    if (raw === null) {
+      const demo = createDemoTasks();
+      state.didSeedTasks = true;
+      writeRaw(STORAGE_KEYS.tasks, JSON.stringify(demo));
+      return demo;
+    }
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map(normalizeTask).filter(Boolean);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveTasks() {
+    writeRaw(STORAGE_KEYS.tasks, JSON.stringify(state.tasks));
+  }
+
+  /* ---------- 专注数据 ---------- */
+  function normalizeFocusSession(item) {
+    if (!item || typeof item !== 'object') return null;
+    if (typeof item.label !== 'string') return null;
+
+    const minutes = Number(item.minutes);
+    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 180) return null;
+
+    const completedAt = new Date(item.completedAt);
+    if (Number.isNaN(completedAt.getTime())) return null;
+
+    return {
+      id: typeof item.id === 'string' && item.id ? item.id : createId(),
+      minutes: Math.round(minutes),
+      label: item.label.trim().slice(0, 50) || '自由专注',
+      completedAt: completedAt.toISOString()
+    };
+  }
+
+  function loadFocusSessions() {
+    const raw = readRaw(STORAGE_KEYS.focus);
+    if (!raw) return [];
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map(normalizeFocusSession).filter(Boolean);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveFocusSessions() {
+    state.focusSessions.sort((first, second) => new Date(second.completedAt) - new Date(first.completedAt));
+    writeRaw(STORAGE_KEYS.focus, JSON.stringify(state.focusSessions));
+  }
+
+  /* ---------- 打卡数据 ---------- */
   function createDemoCheckins() {
     const templates = [
       {
         daysAgo: 1,
         hour: 20,
         minute: 15,
+        mood: 'calm',
         text: '晚饭后去操场慢跑了两公里，回来时晚风刚刚好。'
       },
       {
         daysAgo: 2,
         hour: 22,
         minute: 5,
+        mood: 'happy',
         text: '把拖了三天的实验报告写完，终于可以安心睡觉了。'
       },
       {
         daysAgo: 3,
         hour: 19,
         minute: 10,
+        mood: 'fired',
         text: '背完了 50 个英语单词，还顺手整理了明天的待办。'
       }
     ];
@@ -346,7 +483,8 @@
         id: createId(),
         text: template.text,
         createdAt: date.toISOString(),
-        demo: true
+        demo: true,
+        mood: template.mood
       };
     });
   }
@@ -365,7 +503,8 @@
       id: typeof item.id === 'string' && item.id ? item.id : createId(),
       text,
       createdAt: createdAt.toISOString(),
-      demo: Boolean(item.demo)
+      demo: Boolean(item.demo),
+      mood: MOODS[item.mood] ? item.mood : null
     };
   }
 
@@ -374,7 +513,7 @@
 
     if (raw === null) {
       const demoRecords = createDemoCheckins();
-      state.didSeed = true;
+      state.didSeedCheckins = true;
       writeRaw(STORAGE_KEYS.checkins, JSON.stringify(demoRecords));
       return demoRecords;
     }
@@ -391,16 +530,6 @@
   function saveCheckins() {
     state.checkins.sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
     writeRaw(STORAGE_KEYS.checkins, JSON.stringify(state.checkins));
-  }
-
-  function savePlanNow() {
-    window.clearTimeout(state.planSaveTimer);
-    writeRaw(STORAGE_KEYS.plan, JSON.stringify(state.plan));
-  }
-
-  function schedulePlanSave() {
-    window.clearTimeout(state.planSaveTimer);
-    state.planSaveTimer = window.setTimeout(savePlanNow, 120);
   }
 
   /* ---------- 日期与问候 ---------- */
@@ -451,14 +580,307 @@
       writeRaw(STORAGE_KEYS.theme, theme);
     }
 
-    if (state.chart) {
-      renderChart(true);
-    }
+    if (state.chart) renderChart(true);
+    if (state.insightChart) renderInsightChart(true);
   }
 
   function toggleTheme() {
     const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
     applyTheme(current === 'dark' ? 'light' : 'dark', true);
+  }
+
+  /* ---------- 视图导航 ---------- */
+  function getViewFromLocation() {
+    const hash = window.location.hash.replace('#', '');
+    return VALID_VIEWS.includes(hash) ? hash : 'today';
+  }
+
+  function setActiveNav(view) {
+    $$('.nav-link[data-view], .mobile-tab[data-view]').forEach((button) => {
+      const active = button.dataset.view === view;
+      button.classList.toggle('is-active', active);
+      if (active) {
+        button.setAttribute('aria-current', 'page');
+      } else {
+        button.removeAttribute('aria-current');
+      }
+    });
+  }
+
+  function activateView(view, options) {
+    const settings = Object.assign({ updateHash: true, scroll: true }, options || {});
+    const targetView = VALID_VIEWS.includes(view) ? view : 'today';
+
+    state.activeView = targetView;
+
+    $$('.view[data-view-panel]').forEach((panel) => {
+      const active = panel.dataset.viewPanel === targetView;
+      panel.hidden = !active;
+      panel.classList.toggle('is-active', active);
+    });
+
+    setActiveNav(targetView);
+    document.title = `${VIEW_TITLES[targetView]} · 课余拾光 2.0`;
+
+    if (settings.updateHash && window.location.hash !== `#${targetView}`) {
+      window.history.pushState({ view: targetView }, '', `#${targetView}`);
+    }
+
+    if (settings.scroll) {
+      window.scrollTo({
+        top: 0,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+      });
+    }
+
+    window.requestAnimationFrame(() => {
+      if (targetView === 'plan') {
+        ensureMainChart();
+        if (state.chart) {
+          state.chart.resize();
+          renderChart();
+        }
+      }
+      if (targetView === 'insights') {
+        ensureInsightChart();
+        if (state.insightChart) {
+          state.insightChart.resize();
+          renderInsightChart();
+        }
+      }
+      if (targetView === 'focus') {
+        renderFocusTimer();
+      }
+    });
+  }
+
+  function initNavigation() {
+    $$('.nav-link[data-view], .mobile-tab[data-view]').forEach((button) => {
+      button.addEventListener('click', () => {
+        activateView(button.dataset.view, { updateHash: true, scroll: true });
+      });
+    });
+
+    document.addEventListener('click', (event) => {
+      const trigger = event.target.closest('[data-view-target]');
+      if (!trigger) return;
+      event.preventDefault();
+      activateView(trigger.dataset.viewTarget, { updateHash: true, scroll: true });
+    });
+
+    window.addEventListener('popstate', () => {
+      activateView(getViewFromLocation(), { updateHash: false, scroll: true });
+    });
+
+    window.addEventListener('hashchange', () => {
+      const view = getViewFromLocation();
+      if (view !== state.activeView) {
+        activateView(view, { updateHash: false, scroll: true });
+      }
+    });
+
+    const initialView = getViewFromLocation();
+    if (!window.location.hash) {
+      window.history.replaceState({ view: 'today' }, '', '#today');
+    }
+    activateView(initialView, { updateHash: false, scroll: false });
+  }
+
+  function setupHeaderScroll() {
+    const header = $('.site-header');
+    let ticking = false;
+
+    window.addEventListener('scroll', () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        if (header) header.classList.toggle('is-scrolled', window.scrollY > 8);
+        ticking = false;
+      });
+    }, { passive: true });
+  }
+
+  /* ---------- 图表基础 ---------- */
+  function hasECharts() {
+    return Boolean(window.echarts && typeof window.echarts.init === 'function');
+  }
+
+  function getChartColors() {
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    return {
+      border: rootStyle.getPropertyValue('--surface-solid').trim() || (isDark ? '#101e33' : '#ffffff'),
+      tooltipBackground: isDark ? 'rgba(16, 30, 51, 0.97)' : 'rgba(255, 255, 255, 0.98)',
+      tooltipBorder: isDark ? 'rgba(161, 190, 238, 0.2)' : 'rgba(37, 74, 135, 0.12)',
+      tooltipText: isDark ? '#edf4ff' : '#17243d',
+      mutedText: isDark ? '#9fb0ca' : '#6a7d99',
+      axisLine: isDark ? 'rgba(161, 190, 238, 0.12)' : 'rgba(37, 74, 135, 0.1)',
+      splitLine: isDark ? 'rgba(161, 190, 238, 0.08)' : 'rgba(37, 74, 135, 0.07)',
+      fontFamily: rootStyle.fontFamily || 'sans-serif',
+      isDark: isDark
+    };
+  }
+
+  function buildChartOption() {
+    const colors = getChartColors();
+    const total = getPlanTotal();
+    const reduceMotion = prefersReducedMotion();
+
+    const data = CATEGORIES
+      .filter((category) => state.plan[category.key] > 0)
+      .map((category) => ({
+        name: category.chartName,
+        value: state.plan[category.key],
+        itemStyle: { color: category.color }
+      }));
+
+    return {
+      backgroundColor: 'transparent',
+      color: CATEGORIES.map((category) => category.color),
+      animation: !reduceMotion,
+      animationDuration: reduceMotion ? 0 : 750,
+      animationDurationUpdate: reduceMotion ? 0 : 340,
+      animationEasing: 'cubicOut',
+      animationEasingUpdate: 'cubicOut',
+      tooltip: {
+        trigger: 'item',
+        confine: true,
+        backgroundColor: colors.tooltipBackground,
+        borderColor: colors.tooltipBorder,
+        borderWidth: 1,
+        padding: [10, 13],
+        textStyle: {
+          color: colors.tooltipText,
+          fontFamily: colors.fontFamily,
+          fontSize: 12
+        },
+        extraCssText: 'border-radius: 11px; box-shadow: 0 16px 35px -18px rgba(17, 38, 77, .45);',
+        formatter: function (params) {
+          const value = Number(params.value) || 0;
+          const percent = Number(params.percent) || 0;
+          return `
+            <div style="display:flex;align-items:center;gap:7px;font-weight:700;">
+              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${params.color};"></span>
+              ${params.name}
+            </div>
+            <div style="margin-top:5px;color:${colors.mutedText};font-size:11px;">
+              <strong style="color:${colors.tooltipText};font-size:13px;">${formatHours(value)}</strong> 小时
+              <span style="margin-left:5px;">· ${percent}%</span>
+            </div>
+          `;
+        }
+      },
+      aria: {
+        enabled: true,
+        description: `课余时间分配饼图。学习 ${formatHours(state.plan.study)} 小时，娱乐 ${formatHours(state.plan.play)} 小时，运动 ${formatHours(state.plan.sport)} 小时，其他 ${formatHours(state.plan.other)} 小时，共 ${formatHours(total)} 小时。`
+      },
+      series: [
+        {
+          name: '课余时间分配',
+          type: 'pie',
+          radius: ['61%', '83%'],
+          center: ['50%', '50%'],
+          startAngle: 92,
+          clockwise: true,
+          avoidLabelOverlap: true,
+          padAngle: 1.5,
+          itemStyle: {
+            borderColor: colors.border,
+            borderWidth: 4,
+            borderRadius: 9
+          },
+          label: { show: false },
+          labelLine: { show: false },
+          emphasis: {
+            scale: true,
+            scaleSize: 7,
+            itemStyle: {
+              shadowBlur: 22,
+              shadowColor: 'rgba(24, 61, 128, 0.2)'
+            }
+          },
+          data: data
+        }
+      ]
+    };
+  }
+
+  function ensureMainChart() {
+    const chartHost = $('#timeChart');
+    const fallback = $('#chartFallback');
+    if (!chartHost || !fallback) return;
+
+    if (state.chart) return;
+
+    if (hasECharts()) {
+      try {
+        chartHost.hidden = false;
+        fallback.hidden = true;
+        state.chart = window.echarts.init(chartHost, null, { renderer: 'canvas' });
+        return;
+      } catch (error) {
+        state.chart = null;
+      }
+    }
+
+    chartHost.hidden = true;
+    fallback.hidden = false;
+  }
+
+  function renderFallbackPlan(total) {
+    const ring = $('#fallbackRing');
+    if (!ring) return;
+
+    if (total <= 0) {
+      ring.hidden = true;
+      return;
+    }
+
+    ring.hidden = false;
+    let cursor = 0;
+    const stops = [];
+
+    CATEGORIES.forEach((category) => {
+      const value = Number(state.plan[category.key]) || 0;
+      if (value <= 0) return;
+      const start = (cursor / total) * 100;
+      cursor += value;
+      const end = (cursor / total) * 100;
+      stops.push(`${category.color} ${start.toFixed(3)}% ${end.toFixed(3)}%`);
+    });
+
+    ring.style.background = stops.length
+      ? `conic-gradient(${stops.join(', ')})`
+      : 'var(--surface-tint)';
+  }
+
+  function renderChart(forceOption) {
+    const total = getPlanTotal();
+    const emptyState = $('#chartEmpty');
+    const center = $('.chart-center');
+    const chartHost = $('#timeChart');
+
+    if (emptyState) emptyState.hidden = total > 0;
+    if (center) center.hidden = total <= 0;
+
+    if (state.chart) {
+      if (total <= 0) {
+        state.chart.clear();
+      } else {
+        state.chart.setOption(buildChartOption(), Boolean(forceOption));
+      }
+    }
+
+    renderFallbackPlan(total);
+
+    if (chartHost) {
+      chartHost.setAttribute(
+        'aria-label',
+        total > 0
+          ? `课余时间分配饼图：学习 ${formatHours(state.plan.study)} 小时，娱乐 ${formatHours(state.plan.play)} 小时，运动 ${formatHours(state.plan.sport)} 小时，其他 ${formatHours(state.plan.other)} 小时。`
+          : '尚未分配课余时间'
+      );
+    }
   }
 
   /* ---------- 计划视图 ---------- */
@@ -549,193 +971,6 @@
     });
   }
 
-  function getChartColors() {
-    const rootStyle = window.getComputedStyle(document.documentElement);
-    const isDark = document.documentElement.dataset.theme === 'dark';
-    return {
-      border: rootStyle.getPropertyValue('--surface-solid').trim() || (isDark ? '#101e33' : '#ffffff'),
-      tooltipBackground: isDark ? 'rgba(16, 30, 51, 0.97)' : 'rgba(255, 255, 255, 0.98)',
-      tooltipBorder: isDark ? 'rgba(161, 190, 238, 0.2)' : 'rgba(37, 74, 135, 0.12)',
-      tooltipText: isDark ? '#edf4ff' : '#17243d',
-      mutedText: isDark ? '#9fb0ca' : '#6a7d99',
-      fontFamily: rootStyle.fontFamily || 'sans-serif'
-    };
-  }
-
-  function buildChartOption() {
-    const colors = getChartColors();
-    const total = getPlanTotal();
-    const reduceMotion = prefersReducedMotion();
-
-    const data = CATEGORIES
-      .filter((category) => state.plan[category.key] > 0)
-      .map((category) => ({
-        name: category.chartName,
-        value: state.plan[category.key],
-        itemStyle: { color: category.color }
-      }));
-
-    return {
-      backgroundColor: 'transparent',
-      color: CATEGORIES.map((category) => category.color),
-      animation: !reduceMotion,
-      animationDuration: reduceMotion ? 0 : 800,
-      animationDurationUpdate: reduceMotion ? 0 : 360,
-      animationEasing: 'cubicOut',
-      animationEasingUpdate: 'cubicOut',
-      tooltip: {
-        trigger: 'item',
-        confine: true,
-        backgroundColor: colors.tooltipBackground,
-        borderColor: colors.tooltipBorder,
-        borderWidth: 1,
-        padding: [10, 13],
-        textStyle: {
-          color: colors.tooltipText,
-          fontFamily: colors.fontFamily,
-          fontSize: 12
-        },
-        extraCssText: 'border-radius: 11px; box-shadow: 0 16px 35px -18px rgba(17, 38, 77, .45);',
-        formatter: function (params) {
-          const value = Number(params.value) || 0;
-          const percent = Number(params.percent) || 0;
-          return `
-            <div style="display:flex;align-items:center;gap:7px;font-weight:700;">
-              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${params.color};"></span>
-              ${params.name}
-            </div>
-            <div style="margin-top:5px;color:${colors.mutedText};font-size:11px;">
-              <strong style="color:${colors.tooltipText};font-size:13px;">${formatHours(value)}</strong> 小时
-              <span style="margin-left:5px;">· ${percent}%</span>
-            </div>
-          `;
-        }
-      },
-      aria: {
-        enabled: true,
-        description: `课余时间分配饼图。学习 ${formatHours(state.plan.study)} 小时，娱乐 ${formatHours(state.plan.play)} 小时，运动 ${formatHours(state.plan.sport)} 小时，其他 ${formatHours(state.plan.other)} 小时，共 ${formatHours(total)} 小时。`
-      },
-      series: [
-        {
-          name: '课余时间分配',
-          type: 'pie',
-          radius: ['61%', '83%'],
-          center: ['50%', '50%'],
-          startAngle: 92,
-          clockwise: true,
-          avoidLabelOverlap: true,
-          padAngle: 1.5,
-          itemStyle: {
-            borderColor: colors.border,
-            borderWidth: 4,
-            borderRadius: 9
-          },
-          label: { show: false },
-          labelLine: { show: false },
-          emphasis: {
-            scale: true,
-            scaleSize: 7,
-            itemStyle: {
-              shadowBlur: 22,
-              shadowColor: 'rgba(24, 61, 128, 0.2)'
-            }
-          },
-          data: data
-        }
-      ]
-    };
-  }
-
-  function renderFallbackPlan(total) {
-    const ring = $('#fallbackRing');
-    if (!ring) return;
-
-    if (total <= 0) {
-      ring.hidden = true;
-      return;
-    }
-
-    ring.hidden = false;
-    let cursor = 0;
-    const stops = [];
-
-    CATEGORIES.forEach((category) => {
-      const value = Number(state.plan[category.key]) || 0;
-      if (value <= 0) return;
-      const start = (cursor / total) * 100;
-      cursor += value;
-      const end = (cursor / total) * 100;
-      stops.push(`${category.color} ${start.toFixed(3)}% ${end.toFixed(3)}%`);
-    });
-
-    ring.style.background = stops.length
-      ? `conic-gradient(${stops.join(', ')})`
-      : 'var(--surface-tint)';
-  }
-
-  function renderChart(forceOption) {
-    const total = getPlanTotal();
-    const emptyState = $('#chartEmpty');
-    const center = $('.chart-center');
-    const chartHost = $('#timeChart');
-
-    if (emptyState) emptyState.hidden = total > 0;
-    if (center) center.hidden = total <= 0;
-
-    if (state.chart) {
-      if (total <= 0) {
-        state.chart.clear();
-      } else {
-        state.chart.setOption(buildChartOption(), Boolean(forceOption));
-      }
-    }
-
-    renderFallbackPlan(total);
-
-    if (chartHost) {
-      chartHost.setAttribute(
-        'aria-label',
-        total > 0
-          ? `课余时间分配饼图：学习 ${formatHours(state.plan.study)} 小时，娱乐 ${formatHours(state.plan.play)} 小时，运动 ${formatHours(state.plan.sport)} 小时，其他 ${formatHours(state.plan.other)} 小时。`
-          : '尚未分配课余时间'
-      );
-    }
-  }
-
-  function initChart() {
-    if (state.chart) return;
-
-    const chartHost = $('#timeChart');
-    const fallback = $('#chartFallback');
-    if (!chartHost || !fallback) return;
-
-    if (window.echarts && typeof window.echarts.init === 'function') {
-      try {
-        chartHost.hidden = false;
-        fallback.hidden = true;
-        state.chart = window.echarts.init(chartHost, null, { renderer: 'canvas' });
-        state.chartMode = 'echarts';
-
-        if (!state.resizeObserver && typeof window.ResizeObserver === 'function') {
-          const visual = $('.chart-visual');
-          if (visual) {
-            state.resizeObserver = new ResizeObserver(() => {
-              if (state.chart) state.chart.resize();
-            });
-            state.resizeObserver.observe(visual);
-          }
-        }
-        return;
-      } catch (error) {
-        state.chart = null;
-      }
-    }
-
-    state.chartMode = 'fallback';
-    chartHost.hidden = true;
-    fallback.hidden = false;
-  }
-
   function renderPlanUI() {
     const total = getPlanTotal();
     const percentages = getPercentages();
@@ -758,22 +993,13 @@
 
     setText('#chartTotalHours', formatHours(total));
     setText('#chartCenterValue', formatHours(total));
-    setText('#plannedHours', `${formatHours(total)} 小时`);
-
-    const progress = $('#planProgress');
-    const progressFill = $('#planProgressFill');
-    const progressPercent = Math.min(100, Math.max(0, (total / MAX_TOTAL_HOURS) * 100));
-
-    if (progressFill) progressFill.style.width = `${progressPercent}%`;
-    if (progress) {
-      progress.setAttribute('aria-valuenow', String(total));
-      progress.setAttribute('aria-valuemax', String(MAX_TOTAL_HOURS));
-    }
 
     renderLegend(percentages);
     renderChart();
     updateAI();
     updateDashboard();
+    renderSchedule();
+    renderAchievements();
   }
 
   function handleSliderInput(event) {
@@ -902,7 +1128,7 @@
     showToast('已恢复默认时间分配。', 'info');
   }
 
-  /* ---------- AI 建议引擎 ---------- */
+  /* ---------- AI 建议 ---------- */
   function calculateBalanceScore(percentages) {
     const total = getPlanTotal();
     if (total <= 0) return 0;
@@ -979,24 +1205,12 @@
       const tags = [];
 
       if (total > 0) {
-        tags.push({
-          label: `学习 ${percentages.study}%`,
-          tone: percentages.study >= 40 ? 'good' : 'warn'
-        });
-        tags.push({
-          label: `娱乐 ${percentages.play}%`,
-          tone: percentages.play <= 30 ? 'good' : 'warn'
-        });
-        tags.push({
-          label: `运动 ${percentages.sport}%`,
-          tone: percentages.sport >= 12 ? 'good' : 'warn'
-        });
+        tags.push({ label: `学习 ${percentages.study}%`, tone: percentages.study >= 40 ? 'good' : 'warn' });
+        tags.push({ label: `娱乐 ${percentages.play}%`, tone: percentages.play <= 30 ? 'good' : 'warn' });
+        tags.push({ label: `运动 ${percentages.sport}%`, tone: percentages.sport >= 12 ? 'good' : 'warn' });
       }
 
-      tags.push({
-        label: streak > 0 ? `连续 ${streak} 天` : '从今天开始',
-        tone: 'info'
-      });
+      tags.push({ label: streak > 0 ? `连续 ${streak} 天` : '从今天开始', tone: 'info' });
 
       tags.forEach((tag) => {
         const chip = document.createElement('span');
@@ -1007,7 +1221,88 @@
     }
   }
 
-  /* ---------- 打卡统计与列表 ---------- */
+  /* ---------- AI 节奏建议 ---------- */
+  function formatClock(minutesFromMidnight) {
+    const hours = Math.floor(minutesFromMidnight / 60);
+    const minutes = minutesFromMidnight % 60;
+    return `${pad2(hours)}:${pad2(minutes)}`;
+  }
+
+  function buildScheduleBlocks() {
+    const plan = state.plan;
+    const firstTask = state.tasks.find((task) => !task.done);
+    const variants = [
+      [
+        { category: 'study', start: 8 * 60 + 30, cap: 150, title: '深度学习', note: firstTask ? `优先推进：${firstTask.text}` : '把最需要脑力的事放在最前面。' },
+        { category: 'other', start: 14 * 60 + 30, cap: 90, title: '推进要事', note: '处理课程、社团或零碎但重要的事务。' },
+        { category: 'sport', start: 17 * 60 + 30, cap: 60, title: '动一动', note: '跑步、拉伸或散步都可以，让身体上线。' },
+        { category: 'play', start: 19 * 60 + 30, cap: 150, title: '放松与复盘', note: '给娱乐留边界，结束前花 10 分钟写今日总结。' }
+      ],
+      [
+        { category: 'study', start: 9 * 60, cap: 180, title: '第一段深度专注', note: firstTask ? `从最重要的事开始：${firstTask.text}` : '选一件最重要的事，连续推进。' },
+        { category: 'sport', start: 14 * 60, cap: 60, title: '午后重启', note: '短暂运动比继续硬撑更能恢复注意力。' },
+        { category: 'other', start: 16 * 60, cap: 90, title: '事务处理', note: '集中处理消息、杂事和明天的准备。' },
+        { category: 'play', start: 19 * 60 + 30, cap: 120, title: '放松与兴趣', note: '留一点纯粹的时间给自己喜欢的事。' }
+      ]
+    ];
+
+    const variant = variants[state.scheduleVariant % variants.length];
+    const categoryMap = {};
+    CATEGORIES.forEach((category) => {
+      categoryMap[category.key] = category;
+    });
+
+    return variant
+      .map((block) => {
+        const available = Number(plan[block.category]) * 60;
+        const duration = Math.max(0, Math.min(block.cap, Math.round(available / 15) * 15));
+        if (duration <= 0) return null;
+        return {
+          category: categoryMap[block.category],
+          start: block.start,
+          end: block.start + duration,
+          duration,
+          title: block.title,
+          note: block.note
+        };
+      })
+      .filter(Boolean)
+      .sort((first, second) => first.start - second.start);
+  }
+
+  function renderSchedule() {
+    const container = $('#scheduleList');
+    if (!container) return;
+
+    container.innerHTML = '';
+    const blocks = buildScheduleBlocks();
+
+    if (!blocks.length) {
+      const empty = document.createElement('div');
+      empty.className = 'schedule-empty';
+      empty.textContent = '还没有可排的时间。先去上方给今天分配一点课余时长吧。';
+      container.appendChild(empty);
+      return;
+    }
+
+    blocks.forEach((block) => {
+      const element = document.createElement('article');
+      element.className = 'schedule-block';
+      element.style.setProperty('--accent', block.category.color);
+      element.innerHTML = `
+        <div class="schedule-block__top">
+          <span class="schedule-time">${formatClock(block.start)} — ${formatClock(block.end)}</span>
+          <span class="schedule-category">${block.category.name.replace('时间', '')}</span>
+        </div>
+        <h4>${block.title}</h4>
+        <p>${block.note}</p>
+        <span class="schedule-duration"><strong>${formatHours(block.duration / 60)}</strong> 小时建议</span>
+      `;
+      container.appendChild(element);
+    });
+  }
+
+  /* ---------- 概览数据 ---------- */
   function getTodayCheckins() {
     const today = new Date();
     return state.checkins.filter((item) => isSameDay(new Date(item.createdAt), today));
@@ -1032,64 +1327,350 @@
     return streak;
   }
 
+  function getTodayFocusSessions() {
+    const today = new Date();
+    return state.focusSessions.filter((session) => isSameDay(new Date(session.completedAt), today));
+  }
+
+  function getFocusMinutesBetween(start, end) {
+    return state.focusSessions
+      .filter((session) => {
+        const date = new Date(session.completedAt);
+        return date >= start && date < end;
+      })
+      .reduce((sum, session) => sum + session.minutes, 0);
+  }
+
+  function getTotalFocusMinutes() {
+    return state.focusSessions.reduce((sum, session) => sum + session.minutes, 0);
+  }
+
+  function getWeekFocusMinutes() {
+    const now = new Date();
+    return getFocusMinutesBetween(startOfWeek(now), addDays(startOfWeek(now), 7));
+  }
+
+  function getCompletedTasksCount() {
+    return state.tasks.filter((task) => task.done).length;
+  }
+
+  function calculateDayProgress() {
+    const total = getPlanTotal();
+    const taskTotal = state.tasks.length;
+    const taskDone = getCompletedTasksCount();
+    const taskRatio = taskTotal > 0 ? taskDone / taskTotal : 0;
+    const todayFocus = getTodayFocusSessions().reduce((sum, session) => sum + session.minutes, 0);
+
+    const planScore = total > 0 ? 1 : 0;
+    const checkinScore = getTodayCheckins().length > 0 ? 1 : 0;
+    const focusScore = Math.min(1, todayFocus / 25);
+
+    return Math.round(planScore * 20 + taskRatio * 30 + checkinScore * 25 + focusScore * 25);
+  }
+
   function updateDashboard(animateNumbers) {
     const todayCount = getTodayCheckins().length;
     const streak = calculateStreak();
     const total = getPlanTotal();
+    const todayFocus = getTodayFocusSessions();
+    const todayFocusMinutes = todayFocus.reduce((sum, session) => sum + session.minutes, 0);
+    const todayTasksDone = state.tasks.filter((task) => task.done).length;
+    const progress = calculateDayProgress();
+
     const todayCountElement = $('#todayCheckins');
     const streakElement = $('#streakCount');
-    const totalElement = $('#totalCheckins');
+    const focusElement = $('#focusTodayMinutes');
 
     if (todayCountElement) todayCountElement.textContent = String(todayCount);
     if (streakElement) streakElement.textContent = String(streak);
-    if (totalElement) totalElement.textContent = String(state.checkins.length);
+    if (focusElement) focusElement.textContent = String(todayFocusMinutes);
 
     if (animateNumbers) {
       bumpNumber(todayCountElement);
       bumpNumber(streakElement);
-      bumpNumber(totalElement);
+      bumpNumber(focusElement);
     }
 
     setText('#checkinStreak', String(streak));
-    setText(
-      '#todayCheckinHint',
-      todayCount > 0 ? `今天已完成 ${todayCount} 次打卡` : '今天还没有打卡'
-    );
+    setText('#todayCheckinHint', todayCount > 0 ? `今天已完成 ${todayCount} 次打卡` : '今天还没有打卡');
 
-    const note = $('#heroPlanNote');
-    if (note) {
-      if (total <= 0) {
-        note.textContent = '还没有安排时间，先拖动滑杆给今天一点方向。';
-      } else if (todayCount > 0) {
-        note.textContent = `今天已经留下 ${todayCount} 个闪光时刻，继续保持。`;
-      } else if (total >= MAX_TOTAL_HOURS) {
-        note.textContent = '今日规划已经排满，记得给自己留一点休息。';
+    const ring = $('#dayRingProgress');
+    if (ring) {
+      ring.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+      ring.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - progress / 100));
+    }
+
+    setText('#todayProgressValue', String(progress));
+
+    let progressTitle = '今天刚刚开始';
+    let progressCaption = '完成一件要事，给今天一个漂亮的起点。';
+    if (progress >= 100) {
+      progressTitle = '今日节奏拉满';
+      progressCaption = '计划、专注、行动都到位了，给自己一点掌声。';
+    } else if (progress >= 80) {
+      progressTitle = '今天很扎实';
+      progressCaption = '再推一步，就接近今天的满分节奏。';
+    } else if (progress >= 50) {
+      progressTitle = '渐入佳境';
+      progressCaption = '你正在把想法变成行动，继续保持。';
+    } else if (progress >= 25) {
+      progressTitle = '节奏正在形成';
+      progressCaption = '完成下一件小事，让计划滚动起来。';
+    }
+
+    setText('#todayProgressTitle', progressTitle);
+    setText('#todayProgressCaption', progressCaption);
+
+    let note = '计划已就位，就差今天的第一件小事了。';
+    if (total <= 0) {
+      note = '还没有安排课余时间，去规划一下今天吧。';
+    } else if (todayCount > 0) {
+      note = `已规划 ${formatHours(total)} 小时 · 今天已打卡 ${todayCount} 次`;
+    } else if (todayTasksDone > 0) {
+      note = `已规划 ${formatHours(total)} 小时 · 已完成 ${todayTasksDone} 件要事`;
+    } else {
+      note = `已规划 ${formatHours(total)} 小时 · 先完成一件小事吧`;
+    }
+    setText('#heroPlanNote', note);
+
+    setText('#focusTeaserMinutes', String(todayFocusMinutes));
+    setText('#focusTeaserSessions', String(todayFocus.length));
+  }
+
+  /* ---------- 任务视图 ---------- */
+  function renderTasks() {
+    const list = $('#taskList');
+    const empty = $('#taskEmpty');
+    const count = $('#taskCount');
+    const bar = $('#taskProgressBar');
+    const progress = $('#taskProgress');
+    const progressText = $('#taskProgressText');
+    const percentElement = $('#taskPercent');
+
+    if (!list || !empty) return;
+
+    const total = state.tasks.length;
+    const done = getCompletedTasksCount();
+    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+
+    list.innerHTML = '';
+    list.hidden = total === 0;
+    empty.hidden = total > 0;
+
+    state.tasks.forEach((task, index) => {
+      const item = document.createElement('li');
+      item.className = `task-item${task.done ? ' is-done' : ''}`;
+      item.style.setProperty('--delay', `${Math.min(index * 40, 200)}ms`);
+      item.dataset.id = task.id;
+
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'task-check';
+      check.dataset.action = 'toggle-task';
+      check.dataset.id = task.id;
+      check.setAttribute('aria-pressed', String(task.done));
+      check.setAttribute('aria-label', task.done ? `标记未完成：${task.text}` : `标记完成：${task.text}`);
+      check.innerHTML = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.4 10.3 8.1 14l7.5-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+      const body = document.createElement('div');
+      body.className = 'task-body';
+
+      const text = document.createElement('span');
+      text.className = 'task-text';
+      text.textContent = task.text;
+
+      const meta = document.createElement('div');
+      meta.className = 'task-meta';
+      const date = new Date(task.createdAt);
+      const dateText = document.createElement('span');
+      dateText.textContent = isSameDay(date, new Date()) ? '今天加入' : `${date.getMonth() + 1}月${date.getDate()}日加入`;
+      meta.appendChild(dateText);
+
+      if (task.demo) {
+        const demoTag = document.createElement('span');
+        demoTag.className = 'task-demo-tag';
+        demoTag.textContent = '示例';
+        meta.appendChild(demoTag);
+      }
+
+      body.append(text, meta);
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'task-delete';
+      remove.dataset.action = 'delete-task';
+      remove.dataset.id = task.id;
+      remove.title = '删除任务';
+      remove.setAttribute('aria-label', `删除任务：${task.text}`);
+      remove.innerHTML = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6h12M8 6V4.6c0-.6.5-1.1 1.1-1.1h1.8c.6 0 1.1.5 1.1 1.1V6m-7 0 .6 9.3c.1.7.7 1.2 1.4 1.2h4.4c.7 0 1.3-.5 1.4-1.2L15 6M8.2 9v4.7M11.8 9v4.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+
+      item.append(check, body, remove);
+      list.appendChild(item);
+    });
+
+    if (count) count.textContent = `${done} / ${total}`;
+    if (bar) bar.style.width = `${percent}%`;
+    if (progress) progress.setAttribute('aria-valuenow', String(percent));
+    if (percentElement) percentElement.textContent = `${percent}%`;
+
+    if (progressText) {
+      if (total === 0) {
+        progressText.textContent = '还没有安排任务';
+      } else if (done === total) {
+        progressText.textContent = '全部完成，今天很稳';
       } else {
-        note.textContent = '计划已就位，就差今天的第一件小事了。';
+        progressText.textContent = `已完成 ${done} 件，还剩 ${total - done} 件`;
       }
     }
   }
 
-  function getWeekStart(date) {
-    const start = startOfDay(date);
-    const day = (start.getDay() + 6) % 7;
-    start.setDate(start.getDate() - day);
-    return start;
+  function handleTaskSubmit(event) {
+    event.preventDefault();
+    const form = $('#taskForm');
+    const input = $('#taskInput');
+    if (!input) return;
+
+    const text = input.value.trim().replace(/\s+/g, ' ');
+    if (!text) {
+      if (form) {
+        form.classList.remove('is-shaking');
+        void form.offsetWidth;
+        form.classList.add('is-shaking');
+      }
+      showToast('先把想完成的事写下来吧。', 'error');
+      input.focus();
+      return;
+    }
+
+    if (state.tasks.length >= MAX_TASKS) {
+      showToast(`今日要事最多保留 ${MAX_TASKS} 件，先完成或删除一条吧。`, 'info');
+      return;
+    }
+
+    state.tasks.push({
+      id: createId(),
+      text: text.slice(0, MAX_TASK_LENGTH),
+      done: false,
+      createdAt: new Date().toISOString(),
+      completedAt: null,
+      demo: false
+    });
+    saveTasks();
+    input.value = '';
+    renderTasks();
+    refreshActivityViews();
+    showToast('已经放进口袋，下一步就是完成它。', 'success');
+    input.focus();
   }
 
-  function getFilteredCheckins() {
-    const sorted = state.checkins
-      .slice()
-      .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
+  function handleTaskListClick(event) {
+    const actionButton = event.target.closest('[data-action]');
+    if (!actionButton) return;
 
-    if (state.filter === 'all') return sorted;
+    const id = actionButton.dataset.id;
+    const task = state.tasks.find((item) => item.id === id);
+    if (!task) return;
 
-    const now = new Date();
-    const threshold = state.filter === 'week'
-      ? getWeekStart(now)
-      : new Date(now.getFullYear(), now.getMonth(), 1);
+    if (actionButton.dataset.action === 'toggle-task') {
+      task.done = !task.done;
+      task.completedAt = task.done ? new Date().toISOString() : null;
+      saveTasks();
+      renderTasks();
+      refreshActivityViews();
+      if (task.done) {
+        showToast('又完成一件，今天的进度往前挪了一点。', 'success');
+      }
+    }
 
-    return sorted.filter((item) => new Date(item.createdAt) >= threshold);
+    if (actionButton.dataset.action === 'delete-task') {
+      state.tasks = state.tasks.filter((item) => item.id !== id);
+      saveTasks();
+      renderTasks();
+      refreshActivityViews();
+      showToast('任务已移除。', 'info');
+    }
+  }
+
+  function clearCompletedTasks() {
+    const completed = state.tasks.filter((task) => task.done).length;
+    if (!completed) {
+      showToast('还没有已完成的任务。', 'info');
+      return;
+    }
+    state.tasks = state.tasks.filter((task) => !task.done);
+    saveTasks();
+    renderTasks();
+    refreshActivityViews();
+    showToast(`已清理 ${completed} 件已完成任务。`, 'success');
+  }
+
+  /* ---------- 打卡视图 ---------- */
+  function setMood(mood) {
+    if (!MOODS[mood]) return;
+    state.mood = mood;
+    $$('#moodPicker .mood-option').forEach((button) => {
+      const active = button.dataset.mood === mood;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function getDateGroupLabel(date) {
+    const today = new Date();
+    if (isSameDay(date, today)) return '今天';
+    if (isSameDay(date, addDays(today, -1))) return '昨天';
+
+    const weekday = WEEKDAYS[date.getDay()];
+    if (date.getFullYear() !== today.getFullYear()) {
+      return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 · ${weekday}`;
+    }
+    return `${date.getMonth() + 1}月${date.getDate()}日 · ${weekday}`;
+  }
+
+  function updateCharCounter() {
+    const input = $('#checkinInput');
+    const counter = $('#charCount');
+    const wrapper = $('.char-counter');
+    if (!input || !counter) return;
+
+    const length = input.value.length;
+    counter.textContent = String(length);
+    if (wrapper) wrapper.classList.toggle('is-near-limit', length >= 64);
+  }
+
+  function handleCheckinSubmit(event) {
+    event.preventDefault();
+
+    const input = $('#checkinInput');
+    const inputShell = $('.input-shell');
+    if (!input) return;
+
+    const text = input.value.trim().replace(/\s+/g, ' ');
+    if (!text) {
+      if (inputShell) {
+        inputShell.classList.remove('is-shaking');
+        void inputShell.offsetWidth;
+        inputShell.classList.add('is-shaking');
+      }
+      showToast('先写下一件值得记录的小事吧。', 'error');
+      input.focus();
+      return;
+    }
+
+    state.checkins.push({
+      id: createId(),
+      text: text.slice(0, MAX_TEXT_LENGTH),
+      createdAt: new Date().toISOString(),
+      demo: false,
+      mood: state.mood
+    });
+    saveCheckins();
+    input.value = '';
+    updateCharCounter();
+    refreshActivityViews(true);
+    burstSparks($('#checkinSubmit'));
+    showToast('打卡成功，今天也为自己留下了一颗小星星。', 'success');
+    input.focus();
   }
 
   function createRecordElement(record, index) {
@@ -1118,6 +1699,13 @@
     time.textContent = formatRecordTime(date);
     meta.appendChild(time);
 
+    if (record.mood && MOODS[record.mood]) {
+      const mood = document.createElement('span');
+      mood.className = 'record-demo-tag';
+      mood.textContent = `${MOODS[record.mood].emoji} ${MOODS[record.mood].label}`;
+      meta.appendChild(mood);
+    }
+
     if (record.demo) {
       const demoTag = document.createElement('span');
       demoTag.className = 'record-demo-tag';
@@ -1139,6 +1727,81 @@
     return item;
   }
 
+  function createRecentElement(record) {
+    const date = new Date(record.createdAt);
+    const item = document.createElement('article');
+    item.className = 'recent-item';
+
+    const marker = document.createElement('span');
+    marker.className = 'recent-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.innerHTML = '<svg viewBox="0 0 20 20" fill="none"><path d="M4.5 10.4 8 13.9l7.4-7.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const body = document.createElement('div');
+    body.className = 'recent-body';
+
+    const text = document.createElement('p');
+    text.className = 'recent-text';
+    text.textContent = record.text;
+
+    const meta = document.createElement('div');
+    meta.className = 'recent-meta';
+
+    const time = document.createElement('time');
+    time.dateTime = record.createdAt;
+    time.textContent = `${date.getMonth() + 1}月${date.getDate()}日 ${formatRecordTime(date)}`;
+    meta.appendChild(time);
+
+    if (record.mood && MOODS[record.mood]) {
+      const mood = document.createElement('span');
+      mood.className = 'recent-mood';
+      mood.textContent = `${MOODS[record.mood].emoji} ${MOODS[record.mood].label}`;
+      meta.appendChild(mood);
+    }
+
+    if (record.demo) {
+      const demo = document.createElement('span');
+      demo.className = 'recent-mood';
+      demo.textContent = '示例';
+      meta.appendChild(demo);
+    }
+
+    body.append(text, meta);
+    item.append(marker, body);
+    return item;
+  }
+
+  function renderRecentRecords() {
+    const list = $('#recentRecordList');
+    const empty = $('#recentEmpty');
+    if (!list || !empty) return;
+
+    const sorted = state.checkins
+      .slice()
+      .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))
+      .slice(0, 3);
+
+    list.innerHTML = '';
+    list.hidden = sorted.length === 0;
+    empty.hidden = sorted.length > 0;
+    sorted.forEach((record) => list.appendChild(createRecentElement(record)));
+  }
+
+  function getFilteredCheckins() {
+    const sorted = state.checkins
+      .slice()
+      .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
+
+    if (state.filter === 'all') return sorted;
+
+    const now = new Date();
+    const threshold = state.filter === 'week'
+      ? startOfWeek(now)
+      : new Date(now.getFullYear(), now.getMonth(), 1);
+
+    return sorted.filter((item) => new Date(item.createdAt) >= threshold);
+  }
+
   function renderRecords() {
     const list = $('#recordList');
     const empty = $('#emptyState');
@@ -1156,12 +1819,9 @@
       setText('#emptyTitle', hasAnyRecord ? '这个时间段还没有记录' : '这里还空着');
       setText(
         '#emptyText',
-        hasAnyRecord
-          ? '换个筛选条件看看，或者去写下今天的第一件小事。'
-          : '去写下第一件值得纪念的小事吧。'
+        hasAnyRecord ? '换个筛选条件看看，或者去写下今天的第一件小事。' : '去写下第一件值得纪念的小事吧。'
       );
       if (count) count.textContent = '共 0 条';
-
       updateFilterTabs();
       return;
     }
@@ -1216,67 +1876,6 @@
     });
   }
 
-  function handleCheckinSubmit(event) {
-    event.preventDefault();
-
-    const input = $('#checkinInput');
-    const inputShell = $('.input-shell');
-    if (!input) return;
-
-    const text = input.value.trim().replace(/\s+/g, ' ');
-
-    if (!text) {
-      if (inputShell) {
-        inputShell.classList.remove('is-shaking');
-        void inputShell.offsetWidth;
-        inputShell.classList.add('is-shaking');
-      }
-      showToast('先写下一件值得记录的小事吧。', 'error');
-      input.focus();
-      return;
-    }
-
-    const record = {
-      id: createId(),
-      text: text.slice(0, MAX_TEXT_LENGTH),
-      createdAt: new Date().toISOString(),
-      demo: false
-    };
-
-    state.checkins.push(record);
-    saveCheckins();
-    input.value = '';
-    updateCharCounter();
-    renderRecords();
-    updateDashboard(true);
-    updateAI();
-
-    burstSparks($('#checkinSubmit'));
-    showToast('打卡成功，今天也为自己留下了一颗小星星。', 'success');
-    input.focus();
-  }
-
-  function updateCharCounter() {
-    const input = $('#checkinInput');
-    const counter = $('#charCount');
-    const wrapper = $('.char-counter');
-    if (!input || !counter) return;
-
-    const length = input.value.length;
-    counter.textContent = String(length);
-    if (wrapper) wrapper.classList.toggle('is-near-limit', length >= 64);
-  }
-
-  function fillQuickText(button) {
-    const input = $('#checkinInput');
-    if (!input) return;
-
-    input.value = button.dataset.fill || button.textContent.trim();
-    updateCharCounter();
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }
-
   function handleDeleteRecord(button) {
     const id = button.dataset.id;
     const index = state.checkins.findIndex((item) => item.id === id);
@@ -1284,19 +1883,14 @@
 
     const removed = state.checkins.splice(index, 1)[0];
     saveCheckins();
-    renderRecords();
-    updateDashboard();
-    updateAI();
-
+    refreshActivityViews();
     showToast('这条打卡已删除。', 'info', {
       label: '撤销',
       onClick: function () {
         if (state.checkins.some((item) => item.id === removed.id)) return;
         state.checkins.push(removed);
         saveCheckins();
-        renderRecords();
-        updateDashboard(true);
-        updateAI();
+        refreshActivityViews(true);
         showToast('已恢复刚才删除的打卡。', 'success');
       }
     });
@@ -1328,14 +1922,10 @@
   function clearAllRecords() {
     state.checkins = [];
     writeRaw(STORAGE_KEYS.checkins, '[]');
-    renderRecords();
-    updateDashboard();
-    updateAI();
-
+    refreshActivityViews();
     const dialog = $('#clearDialog');
     if (dialog && dialog.open) dialog.close();
-
-    showToast('全部记录已清空，新的故事可以开始了。', 'info');
+    showToast('全部打卡已清空，新的故事可以开始了。', 'info');
   }
 
   function exportRecords() {
@@ -1348,13 +1938,15 @@
       .slice()
       .sort((first, second) => new Date(first.createdAt) - new Date(second.createdAt));
 
-    const rows = [['日期', '时间', '打卡内容', '记录类型']];
+    const rows = [['日期', '时间', '打卡内容', '心情', '记录类型']];
     records.forEach((record) => {
       const date = new Date(record.createdAt);
+      const mood = record.mood && MOODS[record.mood] ? `${MOODS[record.mood].emoji} ${MOODS[record.mood].label}` : '';
       rows.push([
         `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`,
         formatRecordTime(date),
         record.text,
+        mood,
         record.demo ? '示例记录' : '真实记录'
       ]);
     });
@@ -1374,8 +1966,673 @@
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-
     showToast('打卡记录已导出为 CSV 文件。', 'success');
+  }
+
+  /* ---------- 专注空间 ---------- */
+  function formatTimer(seconds) {
+    const safe = Math.max(0, Math.ceil(seconds));
+    return `${pad2(Math.floor(safe / 60))}:${pad2(safe % 60)}`;
+  }
+
+  function renderFocusTimer() {
+    const timer = state.focusTimer;
+    const ring = $('#focusRingProgress');
+    const timeElement = $('#focusTime');
+    const statusElement = $('#focusStatusLabel');
+    const modeLabel = $('#focusModeLabel');
+    const toggleButton = $('#focusToggle');
+    const card = $('.focus-timer-card');
+
+    if (!timeElement || !toggleButton) return;
+
+    timeElement.textContent = formatTimer(timer.remaining);
+    setText('#focusModeLabel', `番茄专注 · ${state.focusMode} 分钟`);
+
+    if (statusElement) {
+      statusElement.textContent = timer.status === 'running'
+        ? '正在专注'
+        : timer.status === 'paused'
+          ? '已暂停'
+          : '准备开始';
+    }
+
+    if (ring) {
+      const total = state.focusMode * 60;
+      const remainingRatio = Math.max(0, Math.min(1, timer.remaining / total));
+      ring.style.strokeDasharray = String(FOCUS_RING_CIRCUMFERENCE);
+      ring.style.strokeDashoffset = String(FOCUS_RING_CIRCUMFERENCE * (1 - remainingRatio));
+    }
+
+    $$('.focus-mode').forEach((button) => {
+      const active = Number(button.dataset.minutes) === state.focusMode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+
+    if (card) {
+      card.classList.toggle('is-running', timer.status === 'running');
+      card.classList.toggle('is-paused', timer.status === 'paused');
+    }
+
+    const icon = timer.status === 'running'
+      ? '<path d="M6.5 5v10M13.5 5v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+      : '<path d="m7 5.5 7 4.5-7 4.5v-9Z" fill="currentColor"/>';
+    const label = timer.status === 'running'
+      ? '暂停一下'
+      : timer.status === 'paused'
+        ? '继续专注'
+        : '开始专注';
+    toggleButton.innerHTML = `<svg viewBox="0 0 20 20" fill="none" aria-hidden="true">${icon}</svg><span>${label}</span>`;
+    toggleButton.setAttribute('aria-label', label);
+
+    if (modeLabel) modeLabel.textContent = `番茄专注 · ${state.focusMode} 分钟`;
+  }
+
+  function stopFocusInterval() {
+    if (state.focusTimer.intervalId) {
+      window.clearInterval(state.focusTimer.intervalId);
+      state.focusTimer.intervalId = 0;
+    }
+  }
+
+  function completeFocusSession() {
+    stopFocusInterval();
+
+    const intentionInput = $('#focusIntention');
+    const label = intentionInput && intentionInput.value.trim()
+      ? intentionInput.value.trim().slice(0, 50)
+      : '自由专注';
+
+    state.focusSessions.push({
+      id: createId(),
+      minutes: state.focusMode,
+      label,
+      completedAt: new Date().toISOString()
+    });
+    saveFocusSessions();
+
+    state.focusTimer.status = 'idle';
+    state.focusTimer.remaining = state.focusMode * 60;
+    state.focusTimer.endAt = null;
+    state.focusTimer.startedAt = null;
+
+    renderFocusTimer();
+    renderFocusStats();
+    renderFocusHistory();
+    refreshActivityViews();
+    if (intentionInput) intentionInput.value = '';
+    if (state.activeView === 'focus') {
+      burstSparks($('#focusToggle'));
+    }
+    showToast(`完成 ${state.focusMode} 分钟专注，记上一朵小红花。`, 'success');
+  }
+
+  function tickFocus() {
+    const timer = state.focusTimer;
+    if (timer.status !== 'running' || !timer.endAt) return;
+
+    const remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+    if (remaining !== timer.remaining) {
+      timer.remaining = remaining;
+      renderFocusTimer();
+    }
+
+    if (remaining <= 0) {
+      completeFocusSession();
+    }
+  }
+
+  function startFocusTimer() {
+    const timer = state.focusTimer;
+    if (timer.status === 'running') {
+      const remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+      timer.remaining = remaining;
+      timer.status = 'paused';
+      timer.endAt = null;
+      stopFocusInterval();
+      renderFocusTimer();
+      return;
+    }
+
+    if (timer.status === 'idle') {
+      timer.remaining = state.focusMode * 60;
+    }
+
+    timer.status = 'running';
+    timer.endAt = Date.now() + timer.remaining * 1000;
+    timer.startedAt = new Date().toISOString();
+    stopFocusInterval();
+    state.focusTimer.intervalId = window.setInterval(tickFocus, 250);
+    tickFocus();
+    renderFocusTimer();
+  }
+
+  function resetFocusTimer() {
+    stopFocusInterval();
+    state.focusTimer.status = 'idle';
+    state.focusTimer.remaining = state.focusMode * 60;
+    state.focusTimer.endAt = null;
+    state.focusTimer.startedAt = null;
+    renderFocusTimer();
+  }
+
+  function selectFocusMode(minutes) {
+    if (!FOCUS_MODES.includes(minutes)) return;
+    if (state.focusTimer.status !== 'idle') {
+      stopFocusInterval();
+      state.focusTimer.status = 'idle';
+      showToast('专注时长已切换，计时重新开始。', 'info');
+    }
+    state.focusMode = minutes;
+    state.focusTimer.remaining = minutes * 60;
+    state.focusTimer.endAt = null;
+    renderFocusTimer();
+  }
+
+  function renderFocusStats() {
+    const todaySessions = getTodayFocusSessions();
+    const todayMinutes = todaySessions.reduce((sum, session) => sum + session.minutes, 0);
+    const weekMinutes = getWeekFocusMinutes();
+    const totalMinutes = getTotalFocusMinutes();
+    const totalCount = state.focusSessions.length;
+
+    setText('#focusTodayStat', String(todayMinutes));
+    setText('#focusWeekStat', String(weekMinutes));
+    setText('#focusTotalStat', String(totalMinutes));
+    setText('#focusCountStat', String(totalCount));
+
+    const insight = $('#focusInsight');
+    if (insight) {
+      if (!totalCount) {
+        insight.textContent = '还没有专注记录，开始第一个番茄吧。';
+      } else if (todayMinutes >= 50) {
+        insight.textContent = `今天已经专注 ${todayMinutes} 分钟，进入了很不错的状态。`;
+      } else if (todayMinutes > 0) {
+        insight.textContent = `今天已专注 ${todayMinutes} 分钟，再完成一个番茄会更有节奏。`;
+      } else {
+        insight.textContent = `你累计专注了 ${totalMinutes} 分钟，今天还没有开始。`;
+      }
+    }
+  }
+
+  function renderFocusHistory() {
+    const container = $('#focusHistory');
+    const empty = $('#focusEmpty');
+    const count = $('#focusHistoryCount');
+    if (!container || !empty) return;
+
+    const sessions = state.focusSessions
+      .slice()
+      .sort((first, second) => new Date(second.completedAt) - new Date(first.completedAt))
+      .slice(0, 6);
+
+    if (count) count.textContent = `共 ${state.focusSessions.length} 次`;
+    container.innerHTML = '';
+    container.hidden = sessions.length === 0;
+    empty.hidden = sessions.length > 0;
+
+    sessions.forEach((session) => {
+      const date = new Date(session.completedAt);
+      const item = document.createElement('article');
+      item.className = 'focus-record';
+      item.innerHTML = `
+        <span class="focus-record__icon" aria-hidden="true">⏳</span>
+        <div class="focus-record__body">
+          <strong></strong>
+          <span>${date.getMonth() + 1}月${date.getDate()}日 ${formatRecordTime(date)}</span>
+        </div>
+        <span class="focus-record__duration">${session.minutes}<small>min</small></span>
+      `;
+      const label = $('strong', item);
+      if (label) label.textContent = session.label;
+      container.appendChild(item);
+    });
+  }
+
+  /* ---------- 数据洞察 ---------- */
+  function getLastSevenDays() {
+    const days = [];
+    const today = startOfDay(new Date());
+    for (let index = 6; index >= 0; index -= 1) {
+      days.push(addDays(today, -index));
+    }
+    return days;
+  }
+
+  function getCheckinCountOn(date) {
+    return state.checkins.filter((item) => isSameDay(new Date(item.createdAt), date)).length;
+  }
+
+  function getFocusMinutesOn(date) {
+    return state.focusSessions
+      .filter((session) => isSameDay(new Date(session.completedAt), date))
+      .reduce((sum, session) => sum + session.minutes, 0);
+  }
+
+  function updateInsightStats() {
+    setText('#insightTotalCheckins', String(state.checkins.length));
+    setText('#insightStreak', String(calculateStreak()));
+    setText('#insightFocusMinutes', String(getTotalFocusMinutes()));
+    setText('#insightTasksDone', String(getCompletedTasksCount()));
+  }
+
+  function renderWeeklyFallback() {
+    const container = $('#weeklyFallback');
+    if (!container) return;
+
+    const days = getLastSevenDays();
+    const focusValues = days.map(getFocusMinutesOn);
+    const maxFocus = Math.max(1, ...focusValues);
+
+    container.innerHTML = '';
+    days.forEach((date) => {
+      const checkins = getCheckinCountOn(date);
+      const focus = getFocusMinutesOn(date);
+      const wrapper = document.createElement('div');
+      wrapper.className = 'weekly-fallback__day';
+      const bars = document.createElement('div');
+      bars.className = 'weekly-fallback__bars';
+
+      const checkinBar = document.createElement('span');
+      checkinBar.className = 'weekly-fallback__bar';
+      checkinBar.style.height = `${Math.min(92, Math.max(3, (checkins / 3) * 90))}%`;
+      checkinBar.title = `${formatShortDate(date)}：打卡 ${checkins} 次`;
+
+      const focusBar = document.createElement('span');
+      focusBar.className = 'weekly-fallback__bar weekly-fallback__bar--focus';
+      focusBar.style.height = `${Math.max(3, (focus / maxFocus) * 90)}%`;
+      focusBar.title = `${formatShortDate(date)}：专注 ${focus} 分钟`;
+
+      bars.append(checkinBar, focusBar);
+
+      const label = document.createElement('span');
+      label.className = 'weekly-fallback__label';
+      label.textContent = formatDayName(date);
+
+      wrapper.append(bars, label);
+      container.appendChild(wrapper);
+    });
+  }
+
+  function buildInsightOption() {
+    const colors = getChartColors();
+    const reduceMotion = prefersReducedMotion();
+    const days = getLastSevenDays();
+    const labels = days.map((date) => `${date.getMonth() + 1}/${date.getDate()}`);
+    const checkinData = days.map(getCheckinCountOn);
+    const focusData = days.map(getFocusMinutesOn);
+
+    return {
+      backgroundColor: 'transparent',
+      animation: !reduceMotion,
+      animationDuration: reduceMotion ? 0 : 700,
+      textStyle: { fontFamily: colors.fontFamily },
+      tooltip: {
+        trigger: 'axis',
+        confine: true,
+        backgroundColor: colors.tooltipBackground,
+        borderColor: colors.tooltipBorder,
+        borderWidth: 1,
+        padding: [10, 13],
+        textStyle: { color: colors.tooltipText, fontFamily: colors.fontFamily, fontSize: 12 },
+        extraCssText: 'border-radius: 11px; box-shadow: 0 16px 35px -18px rgba(17, 38, 77, .45);',
+        formatter: function (params) {
+          const title = params[0] ? params[0].axisValue : '';
+          const checkins = params.find((item) => item.seriesName === '打卡次数');
+          const focus = params.find((item) => item.seriesName === '专注分钟');
+          return `
+            <div style="font-weight:700;margin-bottom:5px;">${title}</div>
+            <div style="font-size:11px;color:${colors.mutedText};">打卡 <strong style="color:${colors.tooltipText}">${checkins ? checkins.value : 0}</strong> 次 · 专注 <strong style="color:${colors.tooltipText}">${focus ? focus.value : 0}</strong> 分钟</div>
+          `;
+        }
+      },
+      grid: { top: 44, right: 18, bottom: 30, left: 12, containLabel: true },
+      legend: {
+        top: 4,
+        right: 0,
+        itemWidth: 10,
+        itemHeight: 7,
+        icon: 'roundRect',
+        textStyle: { color: colors.mutedText, fontSize: 10, fontFamily: colors.fontFamily },
+        data: ['打卡次数', '专注分钟']
+      },
+      xAxis: {
+        type: 'category',
+        boundaryGap: true,
+        data: labels,
+        axisLine: { lineStyle: { color: colors.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: colors.mutedText, fontSize: 9, margin: 10 }
+      },
+      yAxis: [
+        {
+          type: 'value',
+          minInterval: 1,
+          name: '次',
+          nameTextStyle: { color: colors.mutedText, fontSize: 9, padding: [0, 4, 0, 0] },
+          axisLabel: { color: colors.mutedText, fontSize: 9 },
+          splitLine: { lineStyle: { color: colors.splitLine } },
+          axisLine: { show: false }
+        },
+        {
+          type: 'value',
+          name: '分钟',
+          nameTextStyle: { color: colors.mutedText, fontSize: 9, padding: [0, 0, 0, 4] },
+          axisLabel: { color: colors.mutedText, fontSize: 9 },
+          splitLine: { show: false },
+          axisLine: { show: false }
+        }
+      ],
+      series: [
+        {
+          name: '打卡次数',
+          type: 'bar',
+          barWidth: 18,
+          data: checkinData,
+          itemStyle: {
+            color: '#4C7DF7',
+            borderRadius: [6, 6, 2, 2]
+          },
+          emphasis: { itemStyle: { color: '#3769e9' } }
+        },
+        {
+          name: '专注分钟',
+          type: 'line',
+          yAxisIndex: 1,
+          smooth: true,
+          symbol: 'circle',
+          symbolSize: 7,
+          data: focusData,
+          lineStyle: { width: 2, color: '#32C7A0' },
+          itemStyle: { color: '#32C7A0', borderColor: colors.border, borderWidth: 2 },
+          areaStyle: {
+            color: colors.isDark ? 'rgba(50, 199, 160, 0.1)' : 'rgba(50, 199, 160, 0.08)'
+          }
+        }
+      ]
+    };
+  }
+
+  function ensureInsightChart() {
+    if (state.activeView !== 'insights') return;
+
+    const host = $('#weeklyChart');
+    const fallback = $('#weeklyFallback');
+    if (!host || !fallback) return;
+
+    if (state.insightChart) {
+      host.hidden = false;
+      fallback.hidden = true;
+      return;
+    }
+
+    if (hasECharts()) {
+      try {
+        host.hidden = false;
+        fallback.hidden = true;
+        state.insightChart = window.echarts.init(host, null, { renderer: 'canvas' });
+        renderInsightChart(true);
+        return;
+      } catch (error) {
+        state.insightChart = null;
+      }
+    }
+
+    host.hidden = true;
+    fallback.hidden = false;
+    renderWeeklyFallback();
+  }
+
+  function renderInsightChart(force) {
+    if (!state.insightChart) return;
+    state.insightChart.setOption(buildInsightOption(), Boolean(force));
+  }
+
+  function renderWeeklyChart() {
+    renderWeeklyFallback();
+    if (state.insightChart) {
+      renderInsightChart();
+    }
+  }
+
+  function renderHeatmap() {
+    const container = $('#heatmap');
+    const range = $('#heatmapRange');
+    if (!container) return;
+
+    const today = startOfDay(new Date());
+    const firstDay = addDays(startOfWeek(today), -28);
+    container.innerHTML = '';
+
+    for (let index = 0; index < 35; index += 1) {
+      const date = addDays(firstDay, index);
+      const checkins = getCheckinCountOn(date);
+      const focus = getFocusMinutesOn(date);
+      const isFuture = date > today;
+      const score = checkins * 2 + (focus > 0 ? 1 + Math.min(2, Math.floor(focus / 30)) : 0);
+      const level = score === 0 ? 0 : score >= 6 ? 3 : score >= 3 ? 2 : 1;
+
+      const cell = document.createElement('span');
+      cell.className = `heat-cell level-${level}${isFuture ? ' is-future' : ''}${isSameDay(date, today) ? ' is-today' : ''}`;
+      cell.title = isFuture
+        ? `${date.getMonth() + 1}月${date.getDate()}日 · 还没到呢`
+        : `${date.getMonth() + 1}月${date.getDate()}日 · 打卡 ${checkins} 次 · 专注 ${focus} 分钟`;
+      cell.setAttribute('aria-label', cell.title);
+      container.appendChild(cell);
+    }
+
+    if (range) {
+      range.textContent = `${firstDay.getMonth() + 1}/${firstDay.getDate()} — ${today.getMonth() + 1}/${today.getDate()}`;
+    }
+  }
+
+  function getAchievementData() {
+    const totalFocus = getTotalFocusMinutes();
+    const tasksDone = getCompletedTasksCount();
+    const streak = calculateStreak();
+    const balance = calculateBalanceScore(getPercentages());
+    const checkinCount = state.checkins.length;
+    const focusCount = state.focusSessions.length;
+
+    return [
+      {
+        id: 'first-checkin',
+        icon: '🌱',
+        title: '第一颗星',
+        description: '完成第一次打卡',
+        current: checkinCount,
+        target: 1,
+        unlocked: checkinCount >= 1,
+        color: '#32C7A0'
+      },
+      {
+        id: 'streak-3',
+        icon: '🔥',
+        title: '三日不辍',
+        description: '连续打卡 3 天',
+        current: streak,
+        target: 3,
+        unlocked: streak >= 3,
+        color: '#FF8B63'
+      },
+      {
+        id: 'streak-7',
+        icon: '🏆',
+        title: '一周坚持',
+        description: '连续打卡 7 天',
+        current: streak,
+        target: 7,
+        unlocked: streak >= 7,
+        color: '#F2C14E'
+      },
+      {
+        id: 'focus-first',
+        icon: '⏳',
+        title: '专注初体验',
+        description: '完成 1 次番茄专注',
+        current: focusCount,
+        target: 1,
+        unlocked: focusCount >= 1,
+        color: '#4C7DF7'
+      },
+      {
+        id: 'focus-100',
+        icon: '🧠',
+        title: '深潜 100 分钟',
+        description: '累计专注 100 分钟',
+        current: totalFocus,
+        target: 100,
+        unlocked: totalFocus >= 100,
+        color: '#7B8EF7'
+      },
+      {
+        id: 'tasks-10',
+        icon: '✅',
+        title: '执行派',
+        description: '累计完成 10 项任务',
+        current: tasksDone,
+        target: 10,
+        unlocked: tasksDone >= 10,
+        color: '#32C7A0'
+      },
+      {
+        id: 'balance-90',
+        icon: '⚖️',
+        title: '时间平衡师',
+        description: '时间平衡指数达到 90',
+        current: balance,
+        target: 90,
+        unlocked: balance >= 90 && getPlanTotal() > 0,
+        color: '#F2C14E'
+      },
+      {
+        id: 'record-10',
+        icon: '📚',
+        title: '生活收藏家',
+        description: '累计打卡 10 次',
+        current: checkinCount,
+        target: 10,
+        unlocked: checkinCount >= 10,
+        color: '#FF8B63'
+      }
+    ];
+  }
+
+  function renderAchievements() {
+    const container = $('#achievementsGrid');
+    const count = $('#achievementCount');
+    if (!container) return;
+
+    const achievements = getAchievementData();
+    const unlocked = achievements.filter((item) => item.unlocked).length;
+
+    if (count) count.textContent = `${unlocked} / ${achievements.length}`;
+    container.innerHTML = '';
+
+    achievements.forEach((achievement) => {
+      const percent = Math.min(100, Math.round((achievement.current / achievement.target) * 100));
+      const card = document.createElement('article');
+      card.className = `achievement${achievement.unlocked ? ' is-unlocked' : ''}`;
+      card.style.setProperty('--badge-color', achievement.color);
+      card.innerHTML = `
+        <div class="achievement__icon" aria-hidden="true">${achievement.icon}</div>
+        <div class="achievement__info">
+          <div class="achievement__top">
+            <h4>${achievement.title}</h4>
+            <span class="achievement__state">${achievement.unlocked ? '已点亮' : '未解锁'}</span>
+          </div>
+          <p>${achievement.description}</p>
+          <div class="achievement__progress"><span style="width:${percent}%"></span></div>
+          <span class="achievement__state">${Math.min(achievement.current, achievement.target)} / ${achievement.target}</span>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  }
+
+  function renderWeeklyReport() {
+    const textElement = $('#weeklyReportText');
+    const tagsElement = $('#weeklyReportTags');
+    if (!textElement || !tagsElement) return;
+
+    const now = new Date();
+    const weekStart = startOfWeek(now);
+    const weekEnd = addDays(weekStart, 7);
+    const weekCheckins = state.checkins.filter((item) => {
+      const date = new Date(item.createdAt);
+      return date >= weekStart && date < weekEnd;
+    }).length;
+    const weekFocus = getFocusMinutesBetween(weekStart, weekEnd);
+    const weekTasks = state.tasks.filter((task) => {
+      if (!task.completedAt) return false;
+      const date = new Date(task.completedAt);
+      return date >= weekStart && date < weekEnd;
+    }).length;
+    const bestDay = getBestDayThisWeek(weekStart);
+
+    let text = '';
+    if (!weekCheckins && !weekFocus && !weekTasks) {
+      text = '这一周还没有留下数据。可以从一件小事、一段 25 分钟专注或一个任务开始，让轨迹慢慢长出来。';
+    } else if (bestDay) {
+      text = `本周你完成了 ${weekCheckins} 次打卡、${weekFocus} 分钟专注，勾掉了 ${weekTasks} 件要事。最活跃的是${WEEKDAYS[bestDay.getDay()]}（${formatShortDate(bestDay)}），继续保持这份节奏。`;
+    } else {
+      text = `本周你完成了 ${weekCheckins} 次打卡、${weekFocus} 分钟专注，勾掉了 ${weekTasks} 件要事。`;
+    }
+
+    if (bestDay && weekCheckins + weekTasks + Math.ceil(weekFocus / 25) >= 4) {
+      text += ' 这不是完美主义，而是你愿意为想要的生活多走一步。';
+    }
+
+    textElement.textContent = text;
+    tagsElement.innerHTML = '';
+
+    [
+      `打卡 ${weekCheckins} 次`,
+      `专注 ${weekFocus} 分钟`,
+      `任务 ${weekTasks} 件`,
+      calculateStreak() > 0 ? `连续 ${calculateStreak()} 天` : '本周新起点'
+    ].forEach((label) => {
+      const tag = document.createElement('span');
+      tag.className = 'report-tag';
+      tag.textContent = label;
+      tagsElement.appendChild(tag);
+    });
+  }
+
+  function getBestDayThisWeek(weekStart) {
+    let best = null;
+    let bestScore = 0;
+    for (let index = 0; index < 7; index += 1) {
+      const date = addDays(weekStart, index);
+      if (date > new Date()) break;
+      const score = getCheckinCountOn(date) * 2 + getFocusMinutesOn(date) / 25;
+      if (score > bestScore) {
+        bestScore = score;
+        best = date;
+      }
+    }
+    return bestScore > 0 ? best : null;
+  }
+
+  function renderInsightsAll() {
+    updateInsightStats();
+    renderHeatmap();
+    renderAchievements();
+    renderWeeklyReport();
+    renderWeeklyChart();
+  }
+
+  function refreshActivityViews(animateNumbers) {
+    renderTasks();
+    renderRecentRecords();
+    renderRecords();
+    renderFocusStats();
+    renderFocusHistory();
+    updateDashboard(Boolean(animateNumbers));
+    updateAI();
+    renderInsightsAll();
+    renderSchedule();
   }
 
   /* ---------- Toast 与动效 ---------- */
@@ -1444,64 +2701,44 @@
     }
   }
 
-  /* ---------- 导航与滚动 ---------- */
-  function updateNavState() {
-    const header = $('.site-header');
-    if (header) header.classList.toggle('is-scrolled', window.scrollY > 8);
-
-    const sections = ['overview', 'plan', 'records']
-      .map((id) => document.getElementById(id))
-      .filter(Boolean);
-
-    if (!sections.length) return;
-
-    const marker = window.scrollY + Math.min(window.innerHeight * 0.35, 280);
-    let activeId = 'overview';
-
-    sections.forEach((section) => {
-      if (section.offsetTop <= marker) activeId = section.id;
-    });
-
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8) {
-      activeId = 'records';
-    }
-
-    $$('.nav-link').forEach((link) => {
-      link.classList.toggle('is-active', link.dataset.section === activeId);
-    });
-  }
-
-  function setupScrollWatcher() {
-    let ticking = false;
-
-    function onScroll() {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(() => {
-        updateNavState();
-        ticking = false;
-      });
-    }
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    updateNavState();
-  }
-
   /* ---------- 事件绑定 ---------- */
   function bindEvents() {
     const themeToggle = $('#themeToggle');
     if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
 
-    const form = $('#checkinForm');
-    if (form) form.addEventListener('submit', handleCheckinSubmit);
+    const checkinForm = $('#checkinForm');
+    if (checkinForm) checkinForm.addEventListener('submit', handleCheckinSubmit);
 
-    const input = $('#checkinInput');
-    if (input) input.addEventListener('input', updateCharCounter);
+    const checkinInput = $('#checkinInput');
+    if (checkinInput) checkinInput.addEventListener('input', updateCharCounter);
 
     $$('.quick-chip').forEach((button) => {
-      button.addEventListener('click', () => fillQuickText(button));
+      button.addEventListener('click', () => {
+        const input = $('#checkinInput');
+        if (!input) return;
+        input.value = button.dataset.fill || button.textContent.trim();
+        updateCharCounter();
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      });
     });
+
+    const moodPicker = $('#moodPicker');
+    if (moodPicker) {
+      moodPicker.addEventListener('click', (event) => {
+        const button = event.target.closest('.mood-option');
+        if (button) setMood(button.dataset.mood);
+      });
+    }
+
+    const taskForm = $('#taskForm');
+    if (taskForm) taskForm.addEventListener('submit', handleTaskSubmit);
+
+    const taskList = $('#taskList');
+    if (taskList) taskList.addEventListener('click', handleTaskListClick);
+
+    const clearDone = $('#clearDoneTasks');
+    if (clearDone) clearDone.addEventListener('click', clearCompletedTasks);
 
     const sliders = $('#allocationSliders');
     if (sliders) sliders.addEventListener('input', handleSliderInput);
@@ -1511,6 +2748,29 @@
 
     const resetButton = $('#resetPlan');
     if (resetButton) resetButton.addEventListener('click', resetPlan);
+
+    const scheduleButton = $('#generateSchedule');
+    if (scheduleButton) {
+      scheduleButton.addEventListener('click', () => {
+        state.scheduleVariant = (state.scheduleVariant + 1) % 2;
+        renderSchedule();
+        showToast('已换一种节奏，看看哪个更像今天的你。', 'info');
+      });
+    }
+
+    const focusToggle = $('#focusToggle');
+    if (focusToggle) focusToggle.addEventListener('click', startFocusTimer);
+
+    const focusReset = $('#focusReset');
+    if (focusReset) focusReset.addEventListener('click', resetFocusTimer);
+
+    const focusModes = $('#focusModes');
+    if (focusModes) {
+      focusModes.addEventListener('click', (event) => {
+        const button = event.target.closest('.focus-mode');
+        if (button) selectFocusMode(Number(button.dataset.minutes));
+      });
+    }
 
     const recordList = $('#recordList');
     if (recordList) {
@@ -1551,12 +2811,6 @@
     const exportButton = $('#exportRecords');
     if (exportButton) exportButton.addEventListener('click', exportRecords);
 
-    $$('.nav-link').forEach((link) => {
-      link.addEventListener('click', () => {
-        $$('.nav-link').forEach((other) => other.classList.toggle('is-active', other === link));
-      });
-    });
-
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         const toast = $('#toast');
@@ -1564,14 +2818,35 @@
       }
     });
 
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.focusTimer.status === 'running') {
+        tickFocus();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.chart) state.chart.resize();
+      if (state.insightChart) state.insightChart.resize();
+    });
+
     window.addEventListener('beforeunload', () => {
       if (state.planSaveTimer) savePlanNow();
     });
 
     window.addEventListener('echarts-ready', () => {
-      if (!state.chart) {
-        initChart();
-        if (state.chart) renderPlanUI();
+      if (state.activeView === 'plan') {
+        ensureMainChart();
+        if (state.chart) {
+          state.chart.resize();
+          renderChart();
+        }
+      }
+      if (state.activeView === 'insights') {
+        ensureInsightChart();
+        if (state.insightChart) {
+          state.insightChart.resize();
+          renderInsightChart();
+        }
       }
     });
   }
@@ -1584,26 +2859,35 @@
     state.storageAvailable = testStorage();
     state.plan = loadPlan();
     state.checkins = loadCheckins();
+    state.tasks = loadTasks();
+    state.focusSessions = loadFocusSessions();
+    state.focusTimer.remaining = state.focusMode * 60;
 
     updateDateUI();
     bindEvents();
     buildSliders();
+    setMood('calm');
 
-    initChart();
-    renderPlanUI();
+    renderTasks();
+    renderRecentRecords();
     renderRecords();
+    renderPlanUI();
+    renderFocusStats();
+    renderFocusHistory();
+    renderFocusTimer();
+    renderInsightsAll();
+    renderSchedule();
+    renderWeeklyFallback();
     syncThemeUI();
     syncStorageUI();
-    setupScrollWatcher();
+    setupHeaderScroll();
+    initNavigation();
 
-    // 每分钟刷新问候与日期；跨过零点时同步刷新“今天”的统计。
     window.setInterval(() => {
       const previousDay = state.currentDay;
       updateDateUI();
       if (previousDay && previousDay !== state.currentDay) {
-        renderRecords();
-        updateDashboard();
-        updateAI();
+        refreshActivityViews();
       }
     }, 60000);
 
@@ -1611,9 +2895,9 @@
       window.setTimeout(() => {
         showToast('浏览器禁用了本地存储，本次数据只会保留到关闭页面。', 'error');
       }, 900);
-    } else if (state.didSeed) {
+    } else if (state.didSeedCheckins || state.didSeedTasks) {
       window.setTimeout(() => {
-        showToast('已放入 3 条示例记录，可直接体验，也可以清空后开始。', 'info');
+        showToast('已放入示例数据，可直接体验，也可以从任务和打卡开始。', 'info');
       }, 900);
     }
   }
