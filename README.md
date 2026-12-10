@@ -1,2 +1,19 @@
-# student-time-tracker
-Campus time planner and daily check-in website | HTML5 + CSS3 + Vanilla JS + ECharts
+# 课余拾光 · Student Time Tracker
+
+大学生课余时间规划与打卡系统，纯前端单页应用。
+
+## 功能
+
+- 学习 / 娱乐 / 运动 / 其他四类课余时间可视化
+- 拖动滑杆，ECharts 饼图与智能建议实时联动
+- 一键生成均衡时间方案
+- 每日打卡、连续打卡天数、本周 / 本月筛选
+- 删除撤销、清空确认、CSV 导出
+- 浅色 / 深色主题、移动端响应式
+- localStorage 本地持久化，无需登录
+
+## 技术栈
+
+HTML5 · CSS3 · 原生 JavaScript · ECharts 5.5.1
+
+> 数据仅保存在访问者自己的浏览器中，不会上传到服务器。
